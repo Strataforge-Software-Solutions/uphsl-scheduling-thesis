@@ -351,9 +351,15 @@ export function GenEdRequestsPanel({ role, onChanged, refreshKey = 0 }) {
           Gen Ed move requests{" "}
           {isRegistrar ? "from the Deans" : "(your college)"}: {data.pending}{" "}
           pending
+    <div ref={boxRef} id="gened-requests" className={`gened-requests-panel${flash ? " is-highlighted" : ""}`} tabIndex={-1}
+      style={{ scrollMarginTop: 72 }}>
+      <div className="gened-requests-heading">
+        <strong className="gened-requests-title">
+          Gen Ed move requests {isRegistrar ? "from the Deans" : "(your college)"}
+          <span className={`gened-requests-count${data.pending ? " has-pending" : " is-clear"}`}>{data.pending} pending</span>
         </strong>
         <button
-          style={{ ...btn, fontSize: 12 }}
+          className="gened-requests-toggle"
           onClick={() => setOpen((o) => !o)}
         >
           {open ? "Show pending only" : `Show all (${data.items.length})`}
@@ -372,7 +378,7 @@ export function GenEdRequestsPanel({ role, onChanged, refreshKey = 0 }) {
         </div>
       )}
       {shown.length === 0 && (
-        <div style={{ fontSize: 13, color: "#6b7280", marginTop: 6 }}>
+        <div className="gened-requests-empty" role="status">
           No pending requests.
         </div>
       )}
@@ -414,6 +420,10 @@ export function GenEdRequestsPanel({ role, onChanged, refreshKey = 0 }) {
           <div style={{ marginTop: 3 }}>
             {x.current} → <b>{x.target}</b> · asked by {x.requested_by}
             {x.reason ? ` — “${x.reason}”` : ""}
+        <div key={x.id} className="gened-request-item">
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
+            <span style={{ background: TONE[x.status][0], color: TONE[x.status][1], borderRadius: 4, padding: "1px 8px", fontWeight: 600, fontSize: 12 }}>{x.status_label}</span>
+            <b>{x.subject}</b><span style={{ color: "#4b5563" }}>{x.section}</span>
           </div>
           {x.decision_note && (
             <div style={{ marginTop: 3, color: "#4b5563" }}>

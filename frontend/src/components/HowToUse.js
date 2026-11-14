@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { HOWTO } from "./howto";
+import usePopupPresence from "./usePopupPresence";
 
 export function SimplifiedGuide({
   steps,
@@ -37,6 +38,7 @@ export function SimplifiedGuide({
 export default function HowToUse({ role, tab }) {
   const info = HOWTO[role]?.[tab];
   const [open, setOpen] = useState(false);
+  const { present: contentPresent, closing } = usePopupPresence(open, 320);
   if (!info) return null;
 
   const steps = info.steps || [];
@@ -62,6 +64,14 @@ export default function HowToUse({ role, tab }) {
         <span className="howto-title">How to use this tab (Simplified)</span>
         <span className="howto-toggle-action">{open ? "Hide" : "Show"}</span>
       </button>
+      {contentPresent && (
+        <div className={`howto-content${closing ? " is-closing" : ""}`} aria-hidden={closing} inert={closing ? "" : undefined}>
+          <div className="howto-content-inner" style={{ padding: "10px 16px 12px", fontSize: 13, color: "#374151", borderTop: "1px solid #f3f4f6" }}>
+            <p style={{ margin: "0 0 6px" }}>{info.summary}</p>
+            <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.65 }}>
+              {info.steps.map((s, i) => <li key={i}>{s}</li>)}
+            </ol>
+          </div>
       {open && (
         <div className="howto-content" id={contentId}>
           <div className="howto-steps">
