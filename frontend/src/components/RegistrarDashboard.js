@@ -14,14 +14,24 @@ import {
 } from "../services/curriculumCache";
 import { prefetchDashboardPage } from "../services/pagePrefetch";
 import API, { getCurrentUser, getSchedules, logout } from "../services/api";
+import { notifyToast } from "../services/toast";
 import { formatSchedule } from "../utils/formatSchedule";
 import { LecLabTag, buildLecLabIndex } from "../utils/lecLab";
-import { changedScheduleIds, mergeSchedulesByDay, sortByDayTime } from "../utils/mergeSchedules";
+import {
+  changedScheduleIds,
+  mergeSchedulesByDay,
+  sortByDayTime,
+} from "../utils/mergeSchedules";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import PageHeader from "./PageHeader";
 import Badge from "./Badge";
-import { CollapsibleChartPanel, StatTile, HBarChart, RecentActivity } from "./Charts";
+import {
+  CollapsibleChartPanel,
+  StatTile,
+  HBarChart,
+  RecentActivity,
+} from "./Charts";
 import { kindLabel } from "../utils/labels";
 import ScheduleEditModal from "./ScheduleEditModal";
 import ScheduleProblemsModal from "./ScheduleProblemsModal";
@@ -137,7 +147,11 @@ const STANDARD_YEARS = [
 ];
 
 function RegistrarDashboard() {
-  const [activeTab, setActiveTab] = useDashboardTab(NAV_ITEMS, "home", "registrar");
+  const [activeTab, setActiveTab] = useDashboardTab(
+    NAV_ITEMS,
+    "home",
+    "registrar",
+  );
   useMainScrollReset(activeTab);
   useEffect(
     () =>
@@ -175,7 +189,7 @@ function RegistrarDashboard() {
 
   const handleLogout = () => {
     logout();
-    window.location.href = "/login";
+    window.location.href = "/login?signedOut=1";
   };
 
   const header = TAB_HEADERS[activeTab];
@@ -197,7 +211,12 @@ function RegistrarDashboard() {
       />
 
       <div className="app-main">
-        <TopBar crumb={header.title} userName={user?.username} />
+        <TopBar
+          crumb={header.title}
+          userName={user?.username}
+          navItems={NAV_ITEMS}
+          onNavigate={setActiveTab}
+        />
         <PageHeader
           eyebrow={header.eyebrow}
           title={header.title}
@@ -350,10 +369,17 @@ function SchedulesTab() {
         setError("");
         const nextSchedules = schedRes.value.data;
         if (previousSchedules.current) {
-          const changed = changedScheduleIds(previousSchedules.current, nextSchedules);
+          const changed = changedScheduleIds(
+            previousSchedules.current,
+            nextSchedules,
+          );
           setChangedIds(changed);
           if (changedTimer.current) window.clearTimeout(changedTimer.current);
-          if (changed.size) changedTimer.current = window.setTimeout(() => setChangedIds(new Set()), 2800);
+          if (changed.size)
+            changedTimer.current = window.setTimeout(
+              () => setChangedIds(new Set()),
+              2800,
+            );
         }
         previousSchedules.current = nextSchedules;
         setSchedules(nextSchedules);
@@ -366,7 +392,10 @@ function SchedulesTab() {
   };
 
   useEffect(() => {
-    load(); return () => { if (changedTimer.current) window.clearTimeout(changedTimer.current); };
+    load();
+    return () => {
+      if (changedTimer.current) window.clearTimeout(changedTimer.current);
+    };
   }, []);
 
   const collegeOptions = [
@@ -458,8 +487,15 @@ function SchedulesTab() {
   const approvedCount = filtered.filter(
     (s) => isMine(s) && s.status === "approved",
   ).length;
-  const activeExtraFilterCount = [programFilter, yearLevel, semester, typeFilter].filter(Boolean).length;
-  const hasAnyFilter = Boolean(search || collegeFilter || statusFilter || activeExtraFilterCount);
+  const activeExtraFilterCount = [
+    programFilter,
+    yearLevel,
+    semester,
+    typeFilter,
+  ].filter(Boolean).length;
+  const hasAnyFilter = Boolean(
+    search || collegeFilter || statusFilter || activeExtraFilterCount,
+  );
 
   // Select / Approve / Publish / Back to draft / Remove act on the TICKED rows only (ScheduleActions.js; the server checks every rule).
   const actions = useScheduleActions(() => {
@@ -557,6 +593,7 @@ function SchedulesTab() {
       setEditClash(null);
       setEditPicked({});
       setEditingGroup(null);
+      notifyToast("Schedule changes saved.");
       load();
     } catch (err) {
       const data = err.response?.data;
@@ -577,6 +614,7 @@ function SchedulesTab() {
           ? "That teacher, room, or time is already booked -- pick a different one."
           : "");
       setSaveError(msg || `${JSON.stringify(data || "Could not save.")}`);
+      notifyToast(msg || "Could not save the schedule changes.", "error");
       load();
     } finally {
       setSavingEdit(false);
@@ -699,7 +737,9 @@ function SchedulesTab() {
           onChange={(e) => setSearch(e.target.value)}
           style={{ ...filterInputStyle, flex: "1 1 280px", minWidth: "200px" }}
         />
-        <CustomSelect className="schedule-college-filter" aria-label="Filter by college"
+        <CustomSelect
+          className="schedule-college-filter"
+          aria-label="Filter by college"
           value={collegeFilter}
           onChange={(e) => {
             setCollegeFilter(e.target.value);
@@ -714,29 +754,76 @@ function SchedulesTab() {
             </option>
           ))}
         </CustomSelect>
-        <CustomSelect aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={filterInputStyle}>
+        <CustomSelect
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          style={filterInputStyle}
+        >
           <option value="">All statuses</option>
           <option value="draft">Draft</option>
           <option value="approved">Approved</option>
           <option value="published">Published</option>
         </CustomSelect>
-        {hasAnyFilter && <button className="schedule-reset-filters" onClick={resetFilters}>Reset filters</button>}
+        {hasAnyFilter && (
+          <button className="schedule-reset-filters" onClick={resetFilters}>
+            Reset filters
+          </button>
+        )}
         <details className="schedule-advanced-filters">
-          <summary>More filters{activeExtraFilterCount ? ` · ${activeExtraFilterCount} active` : ""}</summary>
+          <summary>
+            More filters
+            {activeExtraFilterCount
+              ? ` · ${activeExtraFilterCount} active`
+              : ""}
+          </summary>
           <div className="schedule-advanced-filter-fields">
-            <CustomSelect className="schedule-program-filter" aria-label="Filter by program" value={programFilter} onChange={(e) => setProgramFilter(e.target.value)} style={filterInputStyle}>
+            <CustomSelect
+              className="schedule-program-filter"
+              aria-label="Filter by program"
+              value={programFilter}
+              onChange={(e) => setProgramFilter(e.target.value)}
+              style={filterInputStyle}
+            >
               <option value="">All programs</option>
-              {programOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              {programOptions.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </CustomSelect>
-            <CustomSelect aria-label="Filter by year level" value={yearLevel} onChange={(e) => setYearLevel(e.target.value)} style={filterInputStyle}>
+            <CustomSelect
+              aria-label="Filter by year level"
+              value={yearLevel}
+              onChange={(e) => setYearLevel(e.target.value)}
+              style={filterInputStyle}
+            >
               <option value="">All year levels</option>
-              {yearLevelOptions.map((y) => <option key={y} value={y}>{y}</option>)}
+              {yearLevelOptions.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
             </CustomSelect>
-            <CustomSelect aria-label="Filter by semester" value={semester} onChange={(e) => setSemester(e.target.value)} style={filterInputStyle}>
+            <CustomSelect
+              aria-label="Filter by semester"
+              value={semester}
+              onChange={(e) => setSemester(e.target.value)}
+              style={filterInputStyle}
+            >
               <option value="">All semesters</option>
-              {semesterOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+              {semesterOptions.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
             </CustomSelect>
-            <CustomSelect aria-label="Filter by subject type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={filterInputStyle}>
+            <CustomSelect
+              aria-label="Filter by subject type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              style={filterInputStyle}
+            >
               <option value="">Gen Ed &amp; program subjects</option>
               <option value="minor">Gen Ed only</option>
               <option value="major">Program subjects only</option>
@@ -776,7 +863,12 @@ function SchedulesTab() {
             <tbody>
               {pageGroups.map((g) => (
                 <tr
-                  key={g.key} className={g.ids.some((id) => changedIds.has(String(id))) ? "schedule-row-changed" : undefined}
+                  key={g.key}
+                  className={
+                    g.ids.some((id) => changedIds.has(String(id)))
+                      ? "schedule-row-changed"
+                      : undefined
+                  }
                   style={
                     selected.includes(g.key)
                       ? { background: "#eef6ff" }
@@ -2125,7 +2217,16 @@ function AnalyticsTab() {
         <button onClick={() => setAttempt((n) => n + 1)}>Try again</button>
       </p>
     );
-  if (!data) return <div className="analytics-chart-grid" aria-label="Loading analytics">{[0, 1].map((i) => <div className="analytics-chart-card" key={i}><HBarChart loading /></div>)}</div>;
+  if (!data)
+    return (
+      <div className="analytics-chart-grid" aria-label="Loading analytics">
+        {[0, 1].map((i) => (
+          <div className="analytics-chart-card" key={i}>
+            <HBarChart loading />
+          </div>
+        ))}
+      </div>
+    );
 
   return (
     <div className="registrar-analytics-view">
@@ -2140,7 +2241,8 @@ function AnalyticsTab() {
           style={{ fontSize: "13px", color: "#374151" }}
         >
           Semester:{" "}
-          <CustomSelect className="registrar-analytics-semester"
+          <CustomSelect
+            className="registrar-analytics-semester"
             value={data.semester || ""}
             onChange={(e) => setSem(e.target.value)}
           >
@@ -2195,22 +2297,36 @@ function AnalyticsTab() {
       </div>
 
       <div className="analytics-chart-grid">
-        <CollapsibleChartPanel title={<>
-            <AnalyticsIcon type="people" />
-            Teacher Workload
-          </>} ariaTitle="Teacher Workload">
+        <CollapsibleChartPanel
+          title={
+            <>
+              <AnalyticsIcon type="people" />
+              Teacher Workload
+            </>
+          }
+          ariaTitle="Teacher Workload"
+        >
           <HBarChart
             data={Object.entries(data.teacher_workload)
-              .map(([t, c]) => ({ label: t, name: data.teacher_names?.[t], value: c }))
+              .map(([t, c]) => ({
+                label: t,
+                name: data.teacher_names?.[t],
+                value: c,
+              }))
               .sort((a, b) => b.value - a.value)}
             unit=" hrs"
             emptyText="No schedule entries yet."
           />
         </CollapsibleChartPanel>
-        <CollapsibleChartPanel title={<>
-            <AnalyticsIcon type="room" />
-            Room Utilization
-          </>} ariaTitle="Room Utilization">
+        <CollapsibleChartPanel
+          title={
+            <>
+              <AnalyticsIcon type="room" />
+              Room Utilization
+            </>
+          }
+          ariaTitle="Room Utilization"
+        >
           <HBarChart
             data={Object.entries(data.room_utilization)
               .map(([r, c]) => ({ label: r, value: c }))
@@ -2223,10 +2339,15 @@ function AnalyticsTab() {
       </div>
 
       <div className="analytics-chart-grid analytics-chart-grid-secondary">
-        <CollapsibleChartPanel title={<>
-            <AnalyticsIcon type="calendar" />
-            Class Hours by Day
-          </>} ariaTitle="Class Hours by Day">
+        <CollapsibleChartPanel
+          title={
+            <>
+              <AnalyticsIcon type="calendar" />
+              Class Hours by Day
+            </>
+          }
+          ariaTitle="Class Hours by Day"
+        >
           <HBarChart
             data={Object.entries(data.class_hours_by_day || {}).map(
               ([d, n]) => ({ label: d, value: n }),
@@ -2235,10 +2356,15 @@ function AnalyticsTab() {
             emptyText="No schedule entries yet."
           />
         </CollapsibleChartPanel>
-        <CollapsibleChartPanel title={<>
-            <AnalyticsIcon type="layers" />
-            Schedule Status
-          </>} ariaTitle="Schedule Status">
+        <CollapsibleChartPanel
+          title={
+            <>
+              <AnalyticsIcon type="layers" />
+              Schedule Status
+            </>
+          }
+          ariaTitle="Schedule Status"
+        >
           <HBarChart
             data={Object.entries(data.schedule_status || {}).map(([k, n]) => ({
               label: k.charAt(0).toUpperCase() + k.slice(1),
@@ -2251,10 +2377,16 @@ function AnalyticsTab() {
         </CollapsibleChartPanel>
       </div>
 
-      <CollapsibleChartPanel className="analytics-chart-card analytics-activity-card" title={<>
-          <AnalyticsIcon type="clock" />
-          Recent Activity
-        </>} ariaTitle="Recent Activity">
+      <CollapsibleChartPanel
+        className="analytics-chart-card analytics-activity-card"
+        title={
+          <>
+            <AnalyticsIcon type="clock" />
+            Recent Activity
+          </>
+        }
+        ariaTitle="Recent Activity"
+      >
         <RecentActivity items={data.recent_activity} />
       </CollapsibleChartPanel>
     </div>
@@ -2279,11 +2411,18 @@ function CoverageTab() {
   const [loadingSuggestionsId, setLoadingSuggestionsId] = useState(null);
   const [error, setError] = useState("");
   const [config, setConfig] = useState(null);
-  const facultyPickerOptions = React.useMemo(() => facultyList.map((f) => ({
-    id: f.id,
-    label: f.full_name && f.full_name !== f.username ? `${f.full_name} (${f.username})` : f.username,
-    search: `${f.full_name || ""} ${f.username || ""}`,
-  })), [facultyList]);
+  const facultyPickerOptions = React.useMemo(
+    () =>
+      facultyList.map((f) => ({
+        id: f.id,
+        label:
+          f.full_name && f.full_name !== f.username
+            ? `${f.full_name} (${f.username})`
+            : f.username,
+        search: `${f.full_name || ""} ${f.username || ""}`,
+      })),
+    [facultyList],
+  );
 
   const load = () => {
     API.get("/faculty/profiles/")
@@ -2311,14 +2450,16 @@ function CoverageTab() {
         reason: form.reason,
         status: "approved",
       });
+      notifyToast("Faculty absence recorded.");
       setForm({ faculty: "", date: "", reason: "" });
       load();
       await getSuggestions(res.data.id);
     } catch (err) {
-      setError(
+      const message =
         "Could not record absence -- " +
-          (err.response?.data?.detail || "check the fields above."),
-      );
+        (err.response?.data?.detail || "check the fields above.");
+      setError(message);
+      notifyToast(message, "error");
       setBusy(false);
     }
   };
@@ -2334,8 +2475,11 @@ function CoverageTab() {
         absence_id: absenceId,
       });
       setSuggestions(res.data.suggestions);
+      if (!(res.data.suggestions || []).length)
+        notifyToast("No suitable coverage suggestions were found.", "warning");
     } catch (err) {
       setError("Could not generate coverage suggestions.");
+      notifyToast("Could not generate coverage suggestions.", "error");
       setSuggestions(null);
     } finally {
       setLoadingSuggestionsId(null);
@@ -2350,8 +2494,12 @@ function CoverageTab() {
       await API.post("/engine/apply-coverage/", {
         coverage_suggestion_id: coverageSuggestionId,
       });
+      notifyToast("Coverage applied.");
     } catch (err) {
-      setError(err.response?.data?.detail || "Could not apply this coverage.");
+      const message =
+        err.response?.data?.detail || "Could not apply this coverage.";
+      setError(message);
+      notifyToast(message, "error");
     }
     await getSuggestions(activeAbsenceId);
     load();
@@ -2361,6 +2509,7 @@ function CoverageTab() {
     await API.patch("/engine/scheduling-config/", {
       student_overlap_tolerance_minutes: minutes,
     });
+    notifyToast("Exam grace window saved.");
     load();
   };
 
@@ -2499,7 +2648,9 @@ function CoverageTab() {
                 className="coverage-faculty-picker"
                 options={facultyPickerOptions}
                 value={form.faculty}
-                onChange={(faculty) => setForm((current) => ({ ...current, faculty }))}
+                onChange={(faculty) =>
+                  setForm((current) => ({ ...current, faculty }))
+                }
                 emptyLabel="Select faculty member"
                 placeholder="Select faculty member"
                 ariaLabel="Faculty member"
@@ -2613,72 +2764,77 @@ function CoverageTab() {
           <h3>Coverage suggestions</h3>
           {suggestions.length === 0 ? (
             <div className="coverage-empty-suggestions" role="status">
-              <strong>No coverage suggestions</strong>
-              (
-            <p>No scheduled classes were found for this faculty on the selected absence date.</p>
-          )
+              <strong>No coverage suggestions</strong>(
+              <p>
+                No scheduled classes were found for this faculty on the selected
+                absence date.
+              </p>
+              )
             </div>
-          ) : <table>
-            <thead>
-              <tr>
-                <th>Class</th>
-                <th>Needs</th>
-                <th>Time</th>
-                <th>Suggested faculty</th>
-                <th>Their specialization</th>
-                <th>Reason</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {suggestions.map((s) => (
-                <tr key={s.coverage_suggestion_id}>
-                  <td>
-                    {s.subject} — {s.section}
-                  </td>
-                  <td>
-                    {s.subject_field ? (
-                      <Badge tone="neutral">{s.subject_field}</Badge>
-                    ) : (
-                      <span style={{ color: "#6b7280" }}>—</span>
-                    )}
-                  </td>
-                  <td>{s.timeslot}</td>
-                  <td>
-                    {s.suggested_faculty_name || <em>No one available</em>}
-                  </td>
-                  <td>
-                    {(s.suggested_faculty_specializations || []).length > 0 ? (
-                      s.suggested_faculty_specializations.map((spec) => (
-                        <Badge
-                          key={spec}
-                          tone={
-                            spec === s.subject_field ? "success" : "neutral"
-                          }
-                        >
-                          {spec}
-                        </Badge>
-                      ))
-                    ) : s.suggested_faculty_id ? (
-                      <span style={{ color: "#6b7280", fontSize: "12px" }}>
-                        No specialization on file
-                      </span>
-                    ) : null}
-                  </td>
-                  <td style={{ fontSize: "12px", color: "#6b7280" }}>
-                    {s.reason}
-                  </td>
-                  <td>
-                    {s.suggested_faculty_id && (
-                      <button onClick={() => apply(s.coverage_suggestion_id)}>
-                        Apply
-                      </button>
-                    )}
-                  </td>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Class</th>
+                  <th>Needs</th>
+                  <th>Time</th>
+                  <th>Suggested faculty</th>
+                  <th>Their specialization</th>
+                  <th>Reason</th>
+                  <th></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>}
+              </thead>
+              <tbody>
+                {suggestions.map((s) => (
+                  <tr key={s.coverage_suggestion_id}>
+                    <td>
+                      {s.subject} — {s.section}
+                    </td>
+                    <td>
+                      {s.subject_field ? (
+                        <Badge tone="neutral">{s.subject_field}</Badge>
+                      ) : (
+                        <span style={{ color: "#6b7280" }}>—</span>
+                      )}
+                    </td>
+                    <td>{s.timeslot}</td>
+                    <td>
+                      {s.suggested_faculty_name || <em>No one available</em>}
+                    </td>
+                    <td>
+                      {(s.suggested_faculty_specializations || []).length >
+                      0 ? (
+                        s.suggested_faculty_specializations.map((spec) => (
+                          <Badge
+                            key={spec}
+                            tone={
+                              spec === s.subject_field ? "success" : "neutral"
+                            }
+                          >
+                            {spec}
+                          </Badge>
+                        ))
+                      ) : s.suggested_faculty_id ? (
+                        <span style={{ color: "#6b7280", fontSize: "12px" }}>
+                          No specialization on file
+                        </span>
+                      ) : null}
+                    </td>
+                    <td style={{ fontSize: "12px", color: "#6b7280" }}>
+                      {s.reason}
+                    </td>
+                    <td>
+                      {s.suggested_faculty_id && (
+                        <button onClick={() => apply(s.coverage_suggestion_id)}>
+                          Apply
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
       )}
 
@@ -2735,11 +2891,21 @@ function CoverageTab() {
                   <td>
                     <button
                       className="coverage-view-button"
-                      onClick={() => getSuggestions(a.id)} disabled={loadingSuggestionsId !== null} aria-busy={loadingSuggestionsId === a.id}>
-                {loadingSuggestionsId === a.id ? <><span className="coverage-button-spinner" aria-hidden="true" />Finding suggestions…</> : <
+                      onClick={() => getSuggestions(a.id)}
+                      disabled={loadingSuggestionsId !== null}
+                      aria-busy={loadingSuggestionsId === a.id}
                     >
-                      ↻ &nbsp;View / Re-run suggestions</>}
-              
+                      {loadingSuggestionsId === a.id ? (
+                        <>
+                          <span
+                            className="coverage-button-spinner"
+                            aria-hidden="true"
+                          />
+                          Finding suggestions…
+                        </>
+                      ) : (
+                        <>↻ &nbsp;View / Re-run suggestions</>
+                      )}
                     </button>
                   </td>
                 </tr>

@@ -2,6 +2,7 @@ import CustomSelect from "./CustomSelect";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import API from "../services/api";
+import { notifyToast } from "../services/toast";
 import UnplacedResolve from "./UnplacedResolve";
 import { SimplifiedGuide } from "./HowToUse";
 import { AnimatedMetricValue } from "./Charts";
@@ -338,26 +339,62 @@ function Cell({ c, onOpen }) {
       }}
     >
       <div className="minor-comparison-entry-heading">
-        <span className="minor-comparison-program">{c.program.replace(/^BS |^BA /, "")} {c.section}</span>
-        <span className="minor-comparison-students">{c.students} student{c.students === 1 ? "" : "s"}</span>
+        <span className="minor-comparison-program">
+          {c.program.replace(/^BS |^BA /, "")} {c.section}
+        </span>
+        <span className="minor-comparison-students">
+          {c.students} student{c.students === 1 ? "" : "s"}
+        </span>
       </div>
       <div className="minor-comparison-badges">
-        <Tag bg={m.bg} fg={m.fg}>{m.label}</Tag>
-        {c.scheduled && (bad
-          ? <Tag bg="#fee2e2" fg="#991b1b">Conflict</Tag>
-          : <Tag bg="#ecfdf5" fg="#166534">No conflict</Tag>)}
+        <Tag bg={m.bg} fg={m.fg}>
+          {m.label}
+        </Tag>
+        {c.scheduled &&
+          (bad ? (
+            <Tag bg="#fee2e2" fg="#991b1b">
+              Conflict
+            </Tag>
+          ) : (
+            <Tag bg="#ecfdf5" fg="#166534">
+              No conflict
+            </Tag>
+          ))}
       </div>
       {c.mode === "shared" && others.length > 0 && (
-        <div className="minor-comparison-shared-with" title={others.join(", ")}>
-          <span style={{ color: "#6b7280" }}>With: </span>{others.join(", ")}
+        <div className="minor-comparison-shared-with">
+          <span className="minor-comparison-field-label">Shared with</span>
+          <div className="minor-comparison-shared-partners">
+            {others.map((other) => (
+              <span key={other}>{other}</span>
+            ))}
+          </div>
         </div>
       )}
-      {bad && <div className="minor-comparison-conflict">{c.conflicts.join(", ")}</div>}
+      {bad && (
+        <div className="minor-comparison-conflict">
+          {c.conflicts.join(", ")}
+        </div>
+      )}
       {c.blocks.map((b, i) => (
-        <div key={i} className={`minor-comparison-block${i ? " is-additional" : ""}`}>
-          <div className="minor-comparison-block-time">{b.day} · {b.time}</div>
-          <div className="minor-comparison-block-room">Room {b.room}</div>
-          <div className="minor-comparison-block-teacher">{b.teacher}</div>
+        <div
+          key={i}
+          className={`minor-comparison-block${i ? " is-additional" : ""}`}
+        >
+          <div className="minor-comparison-block-time">
+            <span className="minor-comparison-field-label">Day and time</span>
+            <strong>
+              {b.day} · {b.time}
+            </strong>
+          </div>
+          <div className="minor-comparison-block-detail">
+            <span>Room</span>
+            <strong>{b.room || "Not assigned"}</strong>
+          </div>
+          <div className="minor-comparison-block-detail">
+            <span>Instructor</span>
+            <strong>{b.teacher || "Not assigned"}</strong>
+          </div>
         </div>
       ))}
     </button>
@@ -417,9 +454,13 @@ export function Comparison({ data }) {
       <div className="minor-comparison-pagination">
         <div className="minor-comparison-count-group">
           <span className="minor-comparison-count">
-          Showing {firstRow}–{lastRow} of {data.groups.length} subjects
-        </span>
-          {cols.length > 4 && <span className="minor-comparison-scroll-hint">Scroll sideways to compare all departments</span>}
+            Showing {firstRow}–{lastRow} of {data.groups.length} subjects
+          </span>
+          {cols.length > 4 && (
+            <span className="minor-comparison-scroll-hint">
+              Scroll sideways to compare all departments
+            </span>
+          )}
         </div>
         <div className="minor-comparison-controls">
           <div className="minor-comparison-page-actions">
@@ -480,7 +521,8 @@ export function Comparison({ data }) {
           style={{
             borderCollapse: "separate",
             borderSpacing: 0,
-            width: "100%", minWidth: `${subjectWidth + departmentWidth * cols.length}px`,
+            width: "100%",
+            minWidth: `${subjectWidth + departmentWidth * cols.length}px`,
             tableLayout: "fixed",
           }}
         >
@@ -492,7 +534,9 @@ export function Comparison({ data }) {
           </colgroup>
           <thead>
             <tr>
-              <th className="minor-comparison-subject-head" style={head}>Subject</th>
+              <th className="minor-comparison-subject-head" style={head}>
+                Subject
+              </th>
               {cols.map((d) => (
                 <th key={d} style={head}>
                   {DEPT_NAME[d] || d}
@@ -501,31 +545,74 @@ export function Comparison({ data }) {
             </tr>
           </thead>
           <tbody>
-          {visibleGroups.map((g) => {
-            const m = MODE[g.mode] || MODE.separate;
-            const cell = { ...td, padding: "10px 9px", borderBottom: "1px solid #e5e7eb", verticalAlign: "top", overflowWrap: "anywhere" };
-            return (
-              <tr key={g.code}>
-                <td className="minor-comparison-subject-cell" style={{ ...cell, borderRight: "1px solid #e5e7eb" }}>
-                  <div className="minor-comparison-subject-code">{g.code}</div>
-                  <div className="minor-comparison-subject-name">{g.title}</div>
-                  <div className="minor-comparison-subject-meta">{g.year_level} · {g.units} unit{g.units === 1 ? "" : "s"}</div>
-                  <div className="minor-comparison-badges">
-                    <Tag bg={m.bg} fg={m.fg}>{m.label}</Tag>{g.conflict && <Tag bg="#fee2e2" fg="#991b1b">Has conflict</Tag>}
-                  </div>
-                </td>
-                {cols.map((d) => {
-                  const cells = g.cells.filter((c) => c.department === d);
-                  return (
-                    <td key={d} style={cell}>
-                      {cells.length ? cells.map((c) => <Cell key={c.section_id} c={c} onOpen={(item) => setSelectedDetail({ subject: g, department: d, cell: item })} />)
-                        : <div className="minor-comparison-empty" title="Not included in this department's curriculum" aria-label="Not included in this department's curriculum">—</div>}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
+            {visibleGroups.map((g) => {
+              const m = MODE[g.mode] || MODE.separate;
+              const cell = {
+                ...td,
+                padding: "10px 9px",
+                borderBottom: "1px solid #e5e7eb",
+                verticalAlign: "top",
+                overflowWrap: "anywhere",
+              };
+              return (
+                <tr key={g.code}>
+                  <td
+                    className="minor-comparison-subject-cell"
+                    style={{ ...cell, borderRight: "1px solid #e5e7eb" }}
+                  >
+                    <div className="minor-comparison-subject-code">
+                      {g.code}
+                    </div>
+                    <div className="minor-comparison-subject-name">
+                      {g.title}
+                    </div>
+                    <div className="minor-comparison-subject-meta">
+                      {g.year_level} · {g.units} unit{g.units === 1 ? "" : "s"}
+                    </div>
+                    <div className="minor-comparison-badges">
+                      <Tag bg={m.bg} fg={m.fg}>
+                        {m.label}
+                      </Tag>
+                      {g.conflict && (
+                        <Tag bg="#fee2e2" fg="#991b1b">
+                          Has conflict
+                        </Tag>
+                      )}
+                    </div>
+                  </td>
+                  {cols.map((d) => {
+                    const cells = g.cells.filter((c) => c.department === d);
+                    return (
+                      <td key={d} style={cell}>
+                        {cells.length ? (
+                          cells.map((c) => (
+                            <Cell
+                              key={c.section_id}
+                              c={c}
+                              onOpen={(item) =>
+                                setSelectedDetail({
+                                  subject: g,
+                                  department: d,
+                                  cell: item,
+                                })
+                              }
+                            />
+                          ))
+                        ) : (
+                          <div
+                            className="minor-comparison-empty"
+                            title="Not included in this department's curriculum"
+                            aria-label="Not included in this department's curriculum"
+                          >
+                            —
+                          </div>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
             {visibleGroups.map((g, i) => {
               const m = MODE[g.mode] || MODE.separate;
               const bg = (startIndex + i) % 2 ? "#f9fafb" : "#ffffff";
@@ -920,10 +1007,20 @@ export default function MinorSchedulesPanel() {
         { timeout: 600000 },
       );
       setResult(res.data);
+      notifyToast(
+        res.data.blocked
+          ? "Minor schedules could not be generated. Review the issues shown."
+          : "Minor schedules generated.",
+        res.data.blocked ? "warning" : "success",
+      );
     } catch (e) {
       const d = e.response?.data;
       if (e.response?.status === 422 && d) setResult({ blocked: true, ...d });
-      else setError(d?.detail || "Could not generate the minor schedules.");
+      else {
+        const message = d?.detail || "Could not generate the minor schedules.";
+        setError(message);
+        notifyToast(message, "error");
+      }
     }
     await load();
     setBusy(false);

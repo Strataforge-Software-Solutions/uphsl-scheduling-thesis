@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ModalPortal from "./ModalPortal";
 import API from "../services/api";
+import { notifyToast } from "../services/toast";
 import { formatDateTime } from "../utils/formatDateTime";
 
 /* Select / Approve / Publish / Back to draft / Remove (with Undo) / History for the Schedules tab.
@@ -302,7 +303,11 @@ export function useScheduleActions(reload) {
         to_status: to,
       });
       setResult({ ...r.data, to });
+      const action = { approved: "approved", published: "published", draft: "moved back to draft" }[to] || "updated";
+      notifyToast(`${r.data.updated ?? ids.length} schedule${(r.data.updated ?? ids.length) === 1 ? "" : "s"} ${action}.`);
     } catch (e) {
+      const message = e.response?.data?.detail || "Could not change the status."; setResult({ to, error: message }); notifyToast(message, "error");
+    } finally { setBusy(""); reload(); }
       setResult({
         to,
         error: e.response?.data?.detail || "Could not change the status.",
@@ -319,7 +324,7 @@ export function useScheduleActions(reload) {
       const r = await API.post("/engine/schedules/remove_preview/", { ids });
       setRemoval({ plan: r.data, confirmShared: false });
     } catch (e) {
-      setError(e.response?.data?.detail || "Could not prepare the removal.");
+      const message = e.response?.data?.detail || "Could not prepare the removal."; setError(message); notifyToast(message, "error");
     } finally {
       setBusy("");
     }
@@ -333,12 +338,15 @@ export function useScheduleActions(reload) {
         confirm_shared: removal.confirmShared,
       });
       setRemoval(null);
+      notifyToast(`Removed ${r.data.removed} schedule period${r.data.removed === 1 ? "" : "s"}.`);
       setUndo({
         token: r.data.undo_token,
         until: Date.now() + r.data.undo_minutes * 60000,
         text: `Removed ${r.data.removed} period${r.data.removed === 1 ? "" : "s"} (${r.data.classes.map((c) => c.code).join(", ")}).`,
       });
     } catch (e) {
+      const message = e.response?.data?.detail || "Could not remove."; setRemoval((x) => ({ ...x, error: message })); notifyToast(message, "error");
+    } finally { setBusy(""); reload(); }
       setRemoval((x) => ({
         ...x,
         error: e.response?.data?.detail || "Could not remove.",
@@ -360,7 +368,10 @@ export function useScheduleActions(reload) {
         until: Date.now() + 4000,
         token: null,
       });
+      notifyToast(`Restored ${r.data.restored} schedule period${r.data.restored === 1 ? "" : "s"}.`);
     } catch (e) {
+      const message = e.response?.data?.detail || "Could not undo."; setUndo({ ...undo, done: message, until: Date.now() + 8000, token: null }); notifyToast(message, "error");
+    } finally { setBusy(""); reload(); }
       setUndo({
         ...undo,
         done: e.response?.data?.detail || "Could not undo.",

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import ModalPortal from "./ModalPortal";
 import API from "../services/api";
+import { notifyToast } from "../services/toast";
 import { onJump, takeJump } from "../services/jump";
 
 /* Gen Ed move requests (engine/gened_requests.py).
@@ -88,9 +89,10 @@ export function RequestMoveModal({ group, onClose, onDone }) {
         reason,
       });
       setDone(r.data);
+      notifyToast("Schedule move request sent.");
       onDone && onDone();
     } catch (e) {
-      setError(e.response?.data?.detail || "Could not send the request.");
+      const message = e.response?.data?.detail || "Could not send the request."; setError(message); notifyToast(message, "error");
     }
     setBusy(false);
   };
@@ -309,8 +311,10 @@ export function GenEdRequestsPanel({ role, onChanged, refreshKey = 0 }) {
               ? r.data.decision_note
               : `Request ${r.data.status_label.toLowerCase()}.`,
       });
+      notifyToast(st === "approved" ? `Request approved. ${r.data.summary || ""}` : st === "failed" ? (r.data.decision_note || "Request could not be completed.") : `Request ${r.data.status_label.toLowerCase()}.`, st === "failed" ? "error" : "success");
       load();
       if (st === "approved" && onChanged) onChanged();
+    } catch (e) { const message = e.response?.data?.detail || "Could not update the request."; setMsg({ ok: false, text: message }); notifyToast(message, "error"); }
     } catch (e) {
       setMsg({
         ok: false,
