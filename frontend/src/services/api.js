@@ -19,6 +19,12 @@ const API = axios.create({
 // page's own effect can then use the same response instead of sending two
 // requests. Settled responses are never cached, so later visits stay fresh.
 const pendingJsonGets = new Map();
+const referenceGetCache = new Map();
+const REFERENCE_GET_TTLS = new Map([
+  ["/curriculum/programs/", 60_000],
+  ["/faculty/profiles/", 60_000],
+  ["/rooms/", 60_000],
+]);
 const stableValue = (value) => {
   if (Array.isArray(value)) return value.map(stableValue);
   if (value && typeof value === "object") {
@@ -34,13 +40,22 @@ API.get = (url, config = {}) => {
 
   const token = sessionStorage.getItem("access_token") || "";
   const key = JSON.stringify([url, stableValue(config.params || {}), token]);
+  const ttl = REFERENCE_GET_TTLS.get(url);
+  if (ttl) {
+    const cached = referenceGetCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.response);
+    if (cached) referenceGetCache.delete(key);
+  }
   const pending = pendingJsonGets.get(key);
   if (pending) return pending;
 
   const request = axiosGet(url, config);
   pendingJsonGets.set(key, request);
   const clear = () => { if (pendingJsonGets.get(key) === request) pendingJsonGets.delete(key); };
-  request.then(clear, clear);
+  request.then((response) => {
+    if (ttl) referenceGetCache.set(key, { response, expiresAt: Date.now() + ttl });
+    clear();
+  }, clear);
   return request;
 };
 
@@ -97,7 +112,10 @@ export const onSchedulesChanged = (fn) => {
 };
 API.interceptors.response.use((r) => {
   const method = String(r.config?.method || "get").toLowerCase();
-  if (method !== "get" && CHANGING.test(String(r.config?.url || ""))) notifySchedulesChanged();
+  if (method !== "get") {
+    referenceGetCache.clear();
+    if (CHANGING.test(String(r.config?.url || ""))) notifySchedulesChanged();
+  }
   return r;
 });
 

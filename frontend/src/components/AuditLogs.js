@@ -1,6 +1,6 @@
 import CustomSelect from "./CustomSelect";
 import CustomDatePicker from "./CustomDatePicker";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import API from "../services/api";
 import { formatDateTime } from "../utils/formatDateTime";
 
@@ -44,15 +44,20 @@ export default function AuditLogs({ level = "" }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(null);
+  const latestRequest = useRef(0);
 
   const load = useCallback(() => {
+    const requestId = ++latestRequest.current;
     setError("");
     const params = Object.fromEntries(Object.entries({ ...applied, ...(level ? { level } : {}), page }).filter(([, v]) => v !== "" && v !== null));
     API.get("/audit/logs/", { params })
-      .then((r) => setData(r.data))
-      .catch((e) => setError(e.response?.data?.detail || "The audit logs could not be loaded."));
+      .then((r) => { if (requestId === latestRequest.current) setData(r.data); })
+      .catch((e) => { if (requestId === latestRequest.current) setError(e.response?.data?.detail || "The audit logs could not be loaded."); });
   }, [applied, page, level]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (data && page > data.pages) setPage(data.pages);
+  }, [data, page]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const apply = (e) => { e.preventDefault(); setPage(1); setOpen(null); setApplied(form); };
