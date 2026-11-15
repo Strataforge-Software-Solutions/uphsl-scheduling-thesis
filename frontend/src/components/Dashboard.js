@@ -6,7 +6,6 @@ import BasicEdDashboard from "./BasicEdDashboard";
 import BasicEdTeacher from "./BasicEdTeacher";
 import React, { useState } from "react";
 import { refreshCurrentUser } from "../services/api";
-import { usePreferences } from "../services/preferences";
 import "./DashboardTheme.css";
 
 /* IT admin: a clear school-level selector (College / SHS / JHS). Each level keeps its own data and dashboard. */
@@ -32,18 +31,11 @@ function Dashboard({ user: signedInUser }) {
   React.useEffect(() => {
     refreshCurrentUser().then((fresh) => setUser((old) => (JSON.stringify(old) === JSON.stringify(fresh) ? old : fresh))).catch(() => {});
   }, []);
-  const { ready } = usePreferences();
   const { role, faculty_type: facultyType, username } = user;
   // A dean can head several departments (user.departments); everyone else has one.
   const departments = (user.departments && user.departments.length ? user.departments : [user.department]).filter(Boolean);
   const department = departments.join(" & ");
 
-  if (!ready) return (
-    <main className="app-loading-screen" role="status" aria-live="polite" aria-label="Loading your workspace">
-      <span className="app-loading-spinner" aria-hidden="true" />
-      <span>Loading…</span>
-    </main>
-  );
   switch (role) {
     case "registrar":
       return <RegistrarDashboard />;

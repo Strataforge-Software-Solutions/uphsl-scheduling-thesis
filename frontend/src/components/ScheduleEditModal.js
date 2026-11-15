@@ -45,7 +45,7 @@ const readOnlyBox = {
 const fmt12 = (t) => formatTime(t);
 
 export default function ScheduleEditModal({
-  group, rooms, faculty, editForm, setEditForm, onSave, onCancel, saveError, saving,
+  group, rooms, editForm, setEditForm, onSave, onCancel, saveError, saving,
   workloadIssue, onOverride, onPickReplacement, roomAssignment, onPickTime, onOverrideRemoved,
 }) {
   /* The teachers this class may have, from the server (engine.teacher_scope): a Dean's major lists only qualified faculty of the

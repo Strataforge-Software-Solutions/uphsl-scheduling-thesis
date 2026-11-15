@@ -13,7 +13,6 @@ export function prefetchDashboardPage(page, role, { programId } = {}) {
 
   if (page === "schedules" || page === "schedule") {
     getSchedules().catch(() => {});
-    prefetch([["/rooms/"], ["/faculty/profiles/"]]);
   } else if (page === "curriculum") {
     prefetch([["/curriculum/programs/"]]);
   } else if (page === "exams") {

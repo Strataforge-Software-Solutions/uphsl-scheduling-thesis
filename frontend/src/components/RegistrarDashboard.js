@@ -22,6 +22,7 @@ import {
   mergeSchedulesByDay,
   sortByDayTime,
 } from "../utils/mergeSchedules";
+import { paginate } from "../utils/pagination";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import PageHeader from "./PageHeader";
@@ -168,6 +169,7 @@ function RegistrarDashboard() {
   const user = getCurrentUser();
 
   useEffect(() => {
+    if (!["curriculum", "exams"].includes(activeTab) || programs.length) return;
     API.get("/curriculum/programs/")
       .then((res) => {
         const depts = [...new Set(res.data.map((p) => p.department))];
@@ -177,7 +179,7 @@ function RegistrarDashboard() {
       })
       .catch(reportLoadError("the programs"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [activeTab, programs.length]);
 
   const programsInCollege = programs.filter((p) => p.department === college);
 
@@ -232,9 +234,10 @@ function RegistrarDashboard() {
         />
 
         <div className="app-page-body motion-page-content" key={activeTab}>
-          {activeTab !== "home" && !["generate", "minors", "schedules", "exams", "conflicts"].includes(activeTab) && (
-            <HowToUse role="registrar" tab={activeTab} />
-          )}
+          {activeTab !== "home" &&
+            !["generate", "minors", "schedules", "exams", "conflicts"].includes(
+              activeTab,
+            ) && <HowToUse role="registrar" tab={activeTab} />}
           {activeTab === "home" && (
             <RegistrarHome
               nav={NAV_ITEMS}
@@ -318,7 +321,8 @@ function SchedulesTab() {
   const previousSchedules = useRef(null);
   const changedTimer = useRef(null);
   const [rooms, setRooms] = useState([]);
-  const [faculty, setFaculty] = useState([]);
+  const roomsLoaded = useRef(false);
+  const roomsRequest = useRef(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editingGroup, setEditingGroup] = useState(null);
@@ -351,23 +355,25 @@ function SchedulesTab() {
   const [schedulePage, setSchedulePage] = useState(1);
   const [schedulePageSize, setSchedulePageSize] = useState(25);
 
+  const loadRoomsForEdit = () => {
+    if (roomsLoaded.current || roomsRequest.current) return;
+    roomsRequest.current = API.get("/rooms/")
+      .then((res) => {
+        setRooms(res.data);
+        roomsLoaded.current = true;
+      })
+      .catch(() => {})
+      .finally(() => {
+        roomsRequest.current = null;
+      });
+  };
+
   const load = () => {
     setLoading(true);
-    Promise.allSettled([
-      getSchedules(),
-      API.get("/rooms/"),
-      API.get("/faculty/profiles/"),
-    ])
-      .then(([schedRes, roomRes, facRes]) => {
-        if (schedRes.status !== "fulfilled") {
-          const why = schedRes.reason?.response?.status
-            ? `server returned ${schedRes.reason.response.status}`
-            : "could not reach the server -- is the backend running?";
-          setError(`Could not load schedules (${why}).`);
-          return;
-        }
+    getSchedules()
+      .then((schedRes) => {
         setError("");
-        const nextSchedules = schedRes.value.data;
+        const nextSchedules = schedRes.data;
         if (previousSchedules.current) {
           const changed = changedScheduleIds(
             previousSchedules.current,
@@ -383,10 +389,12 @@ function SchedulesTab() {
         }
         previousSchedules.current = nextSchedules;
         setSchedules(nextSchedules);
-        // Rooms/faculty only feed the Edit dialog's dropdowns -- if one of
-        // them fails the table should still show.
-        if (roomRes.status === "fulfilled") setRooms(roomRes.value.data);
-        if (facRes.status === "fulfilled") setFaculty(facRes.value.data);
+      })
+      .catch((error) => {
+        const why = error.response?.status
+          ? `server returned ${error.response.status}`
+          : "could not reach the server -- is the backend running?";
+        setError(`Could not load schedules (${why}).`);
       })
       .finally(() => setLoading(false));
   };
@@ -443,6 +451,12 @@ function SchedulesTab() {
     return true;
   });
   const grouped = sortByDayTime(mergeSchedulesByDay(filtered));
+  const schedulePageInfo = paginate(grouped, schedulePage, schedulePageSize);
+  const {
+    pageCount: schedulePageCount,
+    currentPage: currentSchedulePage,
+    rows: pageGroups,
+  } = schedulePageInfo;
   const schedulePageCount = Math.max(
     1,
     Math.ceil(grouped.length / schedulePageSize),
@@ -513,6 +527,7 @@ function SchedulesTab() {
     mineShown.length > 0 && mineShown.every((g) => selected.includes(g.key));
 
   const startEdit = (group) => {
+    loadRoomsForEdit();
     setEditingGroup(group);
     setSaveError("");
     setWorkloadIssue(null);
@@ -974,7 +989,7 @@ function SchedulesTab() {
         >
           <span>
             {grouped.length
-              ? `${(schedulePage - 1) * schedulePageSize + 1}–${Math.min(schedulePage * schedulePageSize, grouped.length)} of ${grouped.length} rows`
+              ? `${schedulePageInfo.startIndex + 1}–${schedulePageInfo.endIndex} of ${grouped.length} rows`
               : "0 rows"}
           </span>
           <label>
@@ -994,7 +1009,7 @@ function SchedulesTab() {
             <button
               type="button"
               onClick={() => setSchedulePage(1)}
-              disabled={schedulePage === 1}
+              disabled={currentSchedulePage === 1}
               aria-label="First page"
             >
               «
@@ -1002,26 +1017,26 @@ function SchedulesTab() {
             <button
               type="button"
               onClick={() => setSchedulePage((page) => Math.max(1, page - 1))}
-              disabled={schedulePage === 1}
+              disabled={currentSchedulePage === 1}
             >
               Previous
             </button>
             <span>
-              Page {schedulePage} of {schedulePageCount}
+              Page {currentSchedulePage} of {schedulePageCount}
             </span>
             <button
               type="button"
               onClick={() =>
                 setSchedulePage((page) => Math.min(schedulePageCount, page + 1))
               }
-              disabled={schedulePage >= schedulePageCount}
+              disabled={currentSchedulePage >= schedulePageCount}
             >
               Next
             </button>
             <button
               type="button"
               onClick={() => setSchedulePage(schedulePageCount)}
-              disabled={schedulePage >= schedulePageCount}
+              disabled={currentSchedulePage >= schedulePageCount}
               aria-label="Last page"
             >
               »
@@ -1119,7 +1134,6 @@ function SchedulesTab() {
       <ScheduleEditModal
         group={editingGroup}
         rooms={rooms}
-        faculty={faculty}
         editForm={editForm}
         setEditForm={setEditForm}
         onSave={saveEdit}
@@ -1188,6 +1202,15 @@ function CurriculumTab({ programs, programId, defaultProgram }) {
     if (defaultProgram) setForm((f) => ({ ...f, program: defaultProgram }));
   }, [defaultProgram]);
 
+  const filtered = programId
+    ? subjects.filter((s) => String(s.program) === String(programId))
+    : subjects;
+  const pageInfo = paginate(filtered, currentPage, pageSize);
+  const {
+    pageCount,
+    currentPage: visiblePage,
+    rows: paginatedSubjects,
+  } = pageInfo;
   const filtered = programId
     ? subjects.filter((s) => String(s.program) === String(programId))
     : subjects;
@@ -2040,14 +2063,14 @@ function CurriculumTab({ programs, programId, defaultProgram }) {
         >
           <span>
             {filtered.length
-              ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filtered.length)} of ${filtered.length}`
+              ? `${pageInfo.startIndex + 1}–${pageInfo.endIndex} of ${filtered.length}`
               : "0 subjects"}
           </span>
           <div>
             <button
               type="button"
               onClick={() => setCurrentPage(1)}
-              disabled={currentPage === 1}
+              disabled={visiblePage === 1}
               aria-label="First page"
             >
               «
@@ -2055,26 +2078,26 @@ function CurriculumTab({ programs, programId, defaultProgram }) {
             <button
               type="button"
               onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              disabled={currentPage === 1}
+              disabled={visiblePage === 1}
             >
               Previous
             </button>
             <span>
-              Page {currentPage} of {pageCount}
+              Page {visiblePage} of {pageCount}
             </span>
             <button
               type="button"
               onClick={() =>
                 setCurrentPage((page) => Math.min(pageCount, page + 1))
               }
-              disabled={currentPage >= pageCount}
+              disabled={visiblePage >= pageCount}
             >
               Next
             </button>
             <button
               type="button"
               onClick={() => setCurrentPage(pageCount)}
-              disabled={currentPage >= pageCount}
+              disabled={visiblePage >= pageCount}
               aria-label="Last page"
             >
               »
@@ -2772,68 +2795,72 @@ function CoverageTab() {
               )
             </div>
           ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Class</th>
-                  <th>Needs</th>
-                  <th>Time</th>
-                  <th>Suggested faculty</th>
-                  <th>Their specialization</th>
-                  <th>Reason</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {suggestions.map((s) => (
-                  <tr key={s.coverage_suggestion_id}>
-                    <td>
-                      {s.subject} — {s.section}
-                    </td>
-                    <td>
-                      {s.subject_field ? (
-                        <Badge tone="neutral">{s.subject_field}</Badge>
-                      ) : (
-                        <span style={{ color: "#6b7280" }}>—</span>
-                      )}
-                    </td>
-                    <td>{s.timeslot}</td>
-                    <td>
-                      {s.suggested_faculty_name || <em>No one available</em>}
-                    </td>
-                    <td>
-                      {(s.suggested_faculty_specializations || []).length >
-                      0 ? (
-                        s.suggested_faculty_specializations.map((spec) => (
-                          <Badge
-                            key={spec}
-                            tone={
-                              spec === s.subject_field ? "success" : "neutral"
-                            }
-                          >
-                            {spec}
-                          </Badge>
-                        ))
-                      ) : s.suggested_faculty_id ? (
-                        <span style={{ color: "#6b7280", fontSize: "12px" }}>
-                          No specialization on file
-                        </span>
-                      ) : null}
-                    </td>
-                    <td style={{ fontSize: "12px", color: "#6b7280" }}>
-                      {s.reason}
-                    </td>
-                    <td>
-                      {s.suggested_faculty_id && (
-                        <button onClick={() => apply(s.coverage_suggestion_id)}>
-                          Apply
-                        </button>
-                      )}
-                    </td>
+            <div className="coverage-table-wrap coverage-suggestions-table-wrap">
+              <table className="coverage-table coverage-suggestions-table">
+                <thead>
+                  <tr>
+                    <th>Class</th>
+                    <th>Needs</th>
+                    <th>Time</th>
+                    <th>Suggested faculty</th>
+                    <th>Their specialization</th>
+                    <th>Reason</th>
+                    <th></th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {suggestions.map((s) => (
+                    <tr key={s.coverage_suggestion_id}>
+                      <td>
+                        {s.subject} — {s.section}
+                      </td>
+                      <td>
+                        {s.subject_field ? (
+                          <Badge tone="neutral">{s.subject_field}</Badge>
+                        ) : (
+                          <span style={{ color: "#6b7280" }}>—</span>
+                        )}
+                      </td>
+                      <td>{s.timeslot}</td>
+                      <td>
+                        {s.suggested_faculty_name || <em>No one available</em>}
+                      </td>
+                      <td>
+                        {(s.suggested_faculty_specializations || []).length >
+                        0 ? (
+                          s.suggested_faculty_specializations.map((spec) => (
+                            <Badge
+                              key={spec}
+                              tone={
+                                spec === s.subject_field ? "success" : "neutral"
+                              }
+                            >
+                              {spec}
+                            </Badge>
+                          ))
+                        ) : s.suggested_faculty_id ? (
+                          <span style={{ color: "#6b7280", fontSize: "12px" }}>
+                            No specialization on file
+                          </span>
+                        ) : null}
+                      </td>
+                      <td style={{ fontSize: "12px", color: "#6b7280" }}>
+                        {s.reason}
+                      </td>
+                      <td>
+                        {s.suggested_faculty_id && (
+                          <button
+                            onClick={() => apply(s.coverage_suggestion_id)}
+                          >
+                            Apply
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       )}

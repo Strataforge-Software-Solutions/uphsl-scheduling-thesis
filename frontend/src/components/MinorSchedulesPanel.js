@@ -6,6 +6,7 @@ import { notifyToast } from "../services/toast";
 import UnplacedResolve from "./UnplacedResolve";
 import { SimplifiedGuide } from "./HowToUse";
 import { AnimatedMetricValue } from "./Charts";
+import { paginate } from "../utils/pagination";
 
 /* Generate All Minor Schedules: Gen Ed (minor) subjects of CCS, RadTech, Nursing and BAComm in one validated action,
    the departments' minor schedules side by side (shared / separate section, conflicts), and a conflict report. */
@@ -433,12 +434,9 @@ export function Comparison({ data }) {
       </p>
     );
   const cols = data.departments.length ? data.departments : DEPTS;
-  const pageCount = Math.max(1, Math.ceil(data.groups.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const startIndex = (currentPage - 1) * pageSize;
-  const visibleGroups = data.groups.slice(startIndex, startIndex + pageSize);
+  const pageInfo = paginate(data.groups, page, pageSize);
+  const { pageCount, currentPage, startIndex, endIndex: lastRow, rows: visibleGroups } = pageInfo;
   const firstRow = startIndex + 1;
-  const lastRow = Math.min(startIndex + pageSize, data.groups.length);
   const subjectWidth = 250;
   const departmentWidth = 180;
   const head = {

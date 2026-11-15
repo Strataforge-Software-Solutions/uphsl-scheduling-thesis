@@ -12,6 +12,7 @@ import ExamConflictDialog from "./ExamConflictDialog";
 import { formatDate, formatTimeRange } from "../utils/formatDateTime";
 import { useConfirmDialog } from "./ConfirmDialog";
 import { SimplifiedGuide } from "./HowToUse";
+import { paginate } from "../utils/pagination";
 
 /* Exam Schedule -- shared by the Registrar and the Dean.
      Registrar : sees and prints MINOR subjects only, can edit their date and time.
@@ -108,9 +109,10 @@ function ExamSchedulePanel({ role, programId }) {
   });
   const sortKey = (e) => `${e.exam_date || "9999-99-99"} ${e.timeslot_start || "99:99"} ${e.room_name}`;
   const sorted = [...filtered].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-  const examPageCount = Math.max(1, Math.ceil(sorted.length / examPageSize));
+  const examPageInfo = paginate(sorted, examPage, examPageSize);
+  const { pageCount: examPageCount, currentPage: currentExamPage, rows: examPageRows } = examPageInfo;
   const pagedByDate = [];
-  sorted.slice((examPage - 1) * examPageSize, examPage * examPageSize).forEach((e) => {
+  examPageRows.forEach((e) => {
     const last = pagedByDate[pagedByDate.length - 1];
     if (last && last.date === (e.exam_date || "")) last.items.push(e);
     else pagedByDate.push({ date: e.exam_date || "", items: [e] });
@@ -458,18 +460,18 @@ function ExamSchedulePanel({ role, programId }) {
           </table>
         </div>
         <div className="schedule-pagination exam-pagination" aria-label="Exam table pagination">
-          <span>{filtered.length ? `${(examPage - 1) * examPageSize + 1}–${Math.min(examPage * examPageSize, filtered.length)} of ${filtered.length} exam rows` : "0 exam rows"}</span>
+          <span>{filtered.length ? `${examPageInfo.startIndex + 1}–${examPageInfo.endIndex} of ${filtered.length} exam rows` : "0 exam rows"}</span>
           <label>Rows per page
             <CustomSelect aria-label="Exam rows per page" value={examPageSize} onChange={(e) => setExamPageSize(Number(e.target.value))}>
               <option value={10}>10</option><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option>
             </CustomSelect>
           </label>
           <div>
-            <button type="button" onClick={() => setExamPage(1)} disabled={examPage === 1} aria-label="First page">«</button>
-            <button type="button" onClick={() => setExamPage((page) => Math.max(1, page - 1))} disabled={examPage === 1}>Previous</button>
-            <span>Page {examPage} of {examPageCount}</span>
-            <button type="button" onClick={() => setExamPage((page) => Math.min(examPageCount, page + 1))} disabled={examPage >= examPageCount}>Next</button>
-            <button type="button" onClick={() => setExamPage(examPageCount)} disabled={examPage >= examPageCount} aria-label="Last page">»</button>
+            <button type="button" onClick={() => setExamPage(1)} disabled={currentExamPage === 1} aria-label="First page">«</button>
+            <button type="button" onClick={() => setExamPage((page) => Math.max(1, page - 1))} disabled={currentExamPage === 1}>Previous</button>
+            <span>Page {currentExamPage} of {examPageCount}</span>
+            <button type="button" onClick={() => setExamPage((page) => Math.min(examPageCount, page + 1))} disabled={currentExamPage >= examPageCount}>Next</button>
+            <button type="button" onClick={() => setExamPage(examPageCount)} disabled={currentExamPage >= examPageCount} aria-label="Last page">»</button>
           </div>
         </div>
       </div>

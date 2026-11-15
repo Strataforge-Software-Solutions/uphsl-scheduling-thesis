@@ -7,6 +7,8 @@ import { reportLoadError } from "../services/loadError";
 import Badge from "./Badge";
 import { AnimatedMetricValue } from "./Charts";
 import { periodOptionsAll, periodName } from "../utils/terms";
+import { paginate } from "../utils/pagination";
+import { filterBasicEdCurriculum } from "../utils/filterBasicEdCurriculum";
 import { be, errText, inputStyle, cardStyle, btn, btnPrimary, Field, Modal, Notice } from "./basicEdUi";
 import { useConfirmDialog } from "./ConfirmDialog";
 
@@ -198,9 +200,8 @@ export function FacultyTab({ level }) {
     catch (e) { const message = errText(e); setErr(message); notifyToast(message, "error"); } finally { setSaving(false); }
   };
   const shown = faculty.rows.filter((f) => !q || `${f.full_name} ${f.employee_id} ${f.department} ${f.specializations}`.toLowerCase().includes(q.toLowerCase()));
-  const pageCount = Math.max(1, Math.ceil(shown.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const pageRows = shown.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pageInfo = paginate(shown, page, pageSize);
+  const { pageCount, currentPage, rows: pageRows } = pageInfo;
   useEffect(() => { setPage(1); }, [q, pageSize]);
   return (
     <div className="basic-ed-data-card basic-ed-faculty-panel" style={cardStyle}>
@@ -317,12 +318,9 @@ export function CurriculumTab({ level, windows, periodLabel, structure }) {
     setTimeout(() => window.URL.revokeObjectURL(url), 5000);
   };
   const unverified = curr.rows.filter((r) => !r.is_verified).length;
-  const normalizedQuery = query.trim().toLowerCase();
-  const filteredRows = curr.rows.filter((s) => !normalizedQuery || [s.code, s.name, s.learning_area, s.specialization, s.category, s.strand_code, s.grade_level,
-    s.grading_period === 0 ? "whole year" : periodName(structure, s.grade_level, s.grading_period)].some((v) => String(v ?? "").toLowerCase().includes(normalizedQuery)));
-  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const pageRows = filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const filteredRows = filterBasicEdCurriculum(curr.rows, { grade, period, strand, query }, structure);
+  const pageInfo = paginate(filteredRows, page, pageSize);
+  const { pageCount, currentPage, rows: pageRows } = pageInfo;
   useEffect(() => { setPage(1); }, [grade, period, strand, query, pageSize]);
   return (
     <div>
@@ -365,7 +363,7 @@ export function CurriculumTab({ level, windows, periodLabel, structure }) {
         {curr.loading && <div className="basic-ed-loading-row" role="status">Loading curriculum records…</div>}
         <Table className="basic-ed-curriculum-table" wrapClassName="basic-ed-table-wrap basic-ed-curriculum-table-wrap"
           head={["Code", "Subject", "Grade", periodLabel, ...(level === "SHS" ? ["Strand"] : []), "Classification", "Periods / week", "Hours", "Specialization / area", "Source", "Actions"]}
-          empty={!curr.loading && filteredRows.length === 0 ? (query ? "No subjects match your search." : "No curriculum records. Import a file or add subjects.") : ""}>
+          empty={!curr.loading && filteredRows.length === 0 ? (query || grade || period || strand ? "No subjects match these filters." : "No curriculum records. Import a file or add subjects.") : ""}>
           {pageRows.map((s) => {
             const specializationParts = (s.specialization || s.learning_area || "").split(/[|;]/).map((item) => item.trim()).filter(Boolean);
             return <tr key={s.id}>
