@@ -457,14 +457,6 @@ function SchedulesTab() {
     currentPage: currentSchedulePage,
     rows: pageGroups,
   } = schedulePageInfo;
-  const schedulePageCount = Math.max(
-    1,
-    Math.ceil(grouped.length / schedulePageSize),
-  );
-  const pageGroups = grouped.slice(
-    (schedulePage - 1) * schedulePageSize,
-    schedulePage * schedulePageSize,
-  );
   const lecLabIndex = buildLecLabIndex(grouped);
 
   useEffect(() => {
@@ -1211,14 +1203,6 @@ function CurriculumTab({ programs, programId, defaultProgram }) {
     currentPage: visiblePage,
     rows: paginatedSubjects,
   } = pageInfo;
-  const filtered = programId
-    ? subjects.filter((s) => String(s.program) === String(programId))
-    : subjects;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paginatedSubjects = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize,
-  );
   const visibleIds = paginatedSubjects.map((subject) => subject.id);
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
