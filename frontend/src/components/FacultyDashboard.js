@@ -875,7 +875,7 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
   const [scheduleView, setScheduleView] = useState("list");
   const [plotRefreshKey, setPlotRefreshKey] = useState(0);
 
-  const load = () => {
+  const load = React.useCallback(() => {
     setPlotRefreshKey((key) => key + 1);
     getSchedules().then((res) => {
       const nextSchedules = res.data;
@@ -915,13 +915,11 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
     API.get("/faculty/profiles/")
       .then((res) => setFaculty(res.data))
       .catch(reportLoadError("the faculty list"));
-  };
+  }, [programId]);
 
-  // load only when the program changes (load is re-created every render; listing it would reload in a loop)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     load();
-  }, [programId]);
+  }, [load]);
   React.useEffect(
     () => () => {
       if (changedTimer.current) window.clearTimeout(changedTimer.current);
@@ -929,7 +927,7 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
     [],
   );
   // an overload resolved from the suggestions window changes teachers in the real schedule: reload the table
-  React.useEffect(() => onWorkloadChanged(() => load()), [programId]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => onWorkloadChanged(load), [load]);
   // Reset the Year Level / Semester filter whenever the program changes --
   // otherwise switching programs could silently show an empty table because
   // the previous program's year/semester selection doesn't exist here.
@@ -2000,7 +1998,7 @@ function DeanClassListsTab({ department, departments = [department] }) {
   const [upDone, setUpDone] = useState("");
   const [loadError, setLoadError] = useState("");
 
-  const load = () => {
+  const load = React.useCallback(() => {
     setLoading(true);
     Promise.all([
       API.get("/engine/students/"),
@@ -2025,13 +2023,11 @@ function DeanClassListsTab({ department, departments = [department] }) {
         ),
       )
       .finally(() => setLoading(false));
-  };
+  }, [departments]);
 
-  // load only when the department changes (load is re-created every render; listing it would reload in a loop)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     load();
-  }, [department]);
+  }, [load]);
 
   const sectionLabel = (s) =>
     `${s.program_name || ""} ${s.year_level} - ${s.name}`.trim();
