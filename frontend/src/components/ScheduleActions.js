@@ -307,11 +307,6 @@ export function useScheduleActions(reload) {
       notifyToast(`${r.data.updated ?? ids.length} schedule${(r.data.updated ?? ids.length) === 1 ? "" : "s"} ${action}.`);
     } catch (e) {
       const message = e.response?.data?.detail || "Could not change the status."; setResult({ to, error: message }); notifyToast(message, "error");
-    } finally { setBusy(""); reload(); }
-      setResult({
-        to,
-        error: e.response?.data?.detail || "Could not change the status.",
-      });
     } finally {
       setBusy("");
       reload();
@@ -346,11 +341,6 @@ export function useScheduleActions(reload) {
       });
     } catch (e) {
       const message = e.response?.data?.detail || "Could not remove."; setRemoval((x) => ({ ...x, error: message })); notifyToast(message, "error");
-    } finally { setBusy(""); reload(); }
-      setRemoval((x) => ({
-        ...x,
-        error: e.response?.data?.detail || "Could not remove.",
-      }));
     } finally {
       setBusy("");
       reload();
@@ -371,13 +361,6 @@ export function useScheduleActions(reload) {
       notifyToast(`Restored ${r.data.restored} schedule period${r.data.restored === 1 ? "" : "s"}.`);
     } catch (e) {
       const message = e.response?.data?.detail || "Could not undo."; setUndo({ ...undo, done: message, until: Date.now() + 8000, token: null }); notifyToast(message, "error");
-    } finally { setBusy(""); reload(); }
-      setUndo({
-        ...undo,
-        done: e.response?.data?.detail || "Could not undo.",
-        until: Date.now() + 8000,
-        token: null,
-      });
     } finally {
       setBusy("");
       reload();

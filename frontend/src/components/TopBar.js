@@ -286,7 +286,6 @@ function timeAgo(iso) {
 function NotificationBell() {
   const [open, setOpen] = useState(false);
   const { present: menuPresent, closing: menuClosing } = usePopupPresence(open);
-  const [expandedNotificationId, setExpandedNotificationId] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState(readNotificationCache);
   const wrapRef = useRef(null);
@@ -386,7 +385,6 @@ function NotificationBell() {
             : "Notifications"
         }
         aria-expanded={open}
-        style={{ position: "relative" }}
         style={{
           position: "relative",
           background: open ? "#f3f4f6" : "transparent",
@@ -484,117 +482,50 @@ function NotificationBell() {
 
           {items.length === 0 ? (
             <p style={{ padding: 16, fontSize: 13, color: "#6b7280", margin: 0 }}>No notifications.</p>
-          {loading ? (
-            <p
-              style={{ padding: 16, fontSize: 13, color: "#6b7280", margin: 0 }}
-            >
-              Loading…
-            </p>
-          ) : items.length === 0 ? (
-            <p
-              style={{ padding: 16, fontSize: 13, color: "#6b7280", margin: 0 }}
-            >
-              No notifications.
-            </p>
           ) : (
             items.map((n) => {
               const target = notificationTarget(n);
               const moveRequest = parseMoveRequest(n.message);
-              return <button
-                key={n.id}
-                type="button"
-                className={`notification-card${n.is_read ? " is-read" : " is-unread"}${moveRequest ? " is-move-request" : ""}`}
-                disabled={n.is_read && !target}
-                onClick={() => {
-                  if (!n.is_read) markRead(n.id);
-                  if (target) { setOpen(false); jumpTo(target); }
-                }}
-                title={target ? "Review this request in Schedules" : n.is_read ? undefined : "Mark as read"}
-              >
-                <span className="notification-card-topline">
-                  <span className={`notification-kind${moveRequest ? " is-request" : ""}`}>{moveRequest ? "Move request" : TYPE_LABEL[n.notif_type] || "Notice"}</span>
-                  {!n.is_read && <span className="notification-new">New</span>}
-                </span>
-                {moveRequest ? (
-                  <>
-                    <strong className="notification-subject">{moveRequest.subject}</strong>
-                    <span className="notification-requester">Requested by {moveRequest.requester}</span>
-                    <span className="notification-time-change">
-                      <span><small>Current time</small><strong>{moveRequest.currentTime}</strong></span>
-                      <span className="notification-time-arrow" aria-hidden="true">→</span>
-                      <span><small>Requested time</small><strong>{moveRequest.requestedTime}</strong></span>
-                    </span>
-                  </>
-                ) : <span className="notification-message">{n.message}</span>}
-                <span className="notification-card-footer">
-                  <time dateTime={n.created_at}>{timeAgo(n.created_at)}</time>
-                  <span>{target ? "Review request →" : n.is_read ? "" : "Mark read"}</span>
-                </span>
-              </button>;
-            })
-            items.map((n) => {
-              const target = notificationTarget(n);
-              const expanded = expandedNotificationId === n.id;
               return (
-                <div
-                  className={`notification-dropdown-item${n.is_read ? " is-read" : " is-unread"}`}
+                <button
                   key={n.id}
+                  type="button"
+                  className={`notification-card${n.is_read ? " is-read" : " is-unread"}${moveRequest ? " is-move-request" : ""}`}
+                  disabled={n.is_read && !target}
+                  onClick={() => {
+                    if (!n.is_read) markRead(n.id);
+                    if (target) {
+                      setOpen(false);
+                      jumpTo(target);
+                    }
+                  }}
+                  title={target ? "Review this request in Schedules" : n.is_read ? undefined : "Mark as read"}
                 >
-                  <button
-                    type="button"
-                    className="notification-dropdown-trigger"
-                    aria-expanded={expanded}
-                    aria-controls={`notification-detail-${n.id}`}
-                    onClick={() => {
-                      if (!n.is_read) markRead(n.id);
-                      setExpandedNotificationId((current) =>
-                        current === n.id ? null : n.id,
-                      );
-                    }}
-                  >
-                    <span className="notification-dropdown-copy">
-                      <span className="notification-dropdown-message">
-                        {n.message}
-                      </span>
-                      <span className="notification-dropdown-meta">
-                        {TYPE_LABEL[n.notif_type] || "Notice"} ·{" "}
-                        {timeAgo(n.created_at)}
-                        {n.is_read ? "" : " · Unread"}
-                      </span>
+                  <span className="notification-card-topline">
+                    <span className={`notification-kind${moveRequest ? " is-request" : ""}`}>
+                      {moveRequest ? "Move request" : TYPE_LABEL[n.notif_type] || "Notice"}
                     </span>
-                    <span
-                      className={`notification-dropdown-chevron${expanded ? " is-open" : ""}`}
-                      aria-hidden="true"
-                    >
-                      ⌄
-                    </span>
-                  </button>
-                  <div
-                    id={`notification-detail-${n.id}`}
-                    className={`notification-dropdown-detail${expanded ? " is-open" : ""}`}
-                    aria-hidden={!expanded}
-                  >
-                    <div className="notification-dropdown-detail-inner">
-                      <p>{n.message}</p>
-                      {target && (
-                        <button
-                          type="button"
-                          className="notification-dropdown-open"
-                          onClick={() => {
-                            setOpen(false);
-                            jumpTo(target);
-                          }}
-                        >
-                          Open requests
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                    {!n.is_read && <span className="notification-new">New</span>}
+                  </span>
+                  {moveRequest ? (
+                    <>
+                      <strong className="notification-subject">{moveRequest.subject}</strong>
+                      <span className="notification-requester">Requested by {moveRequest.requester}</span>
+                      <span className="notification-time-change">
+                        <span><small>Current time</small><strong>{moveRequest.currentTime}</strong></span>
+                        <span className="notification-time-arrow" aria-hidden="true">→</span>
+                        <span><small>Requested time</small><strong>{moveRequest.requestedTime}</strong></span>
+                      </span>
+                    </>
+                  ) : <span className="notification-message">{n.message}</span>}
+                  <span className="notification-card-footer">
+                    <time dateTime={n.created_at}>{timeAgo(n.created_at)}</time>
+                    <span>{target ? "Review request →" : n.is_read ? "" : "Mark read"}</span>
+                  </span>
+                </button>
               );
             })
-          )}
-        </div>
+          )}        </div>
       )}
     </div>
   );

@@ -314,14 +314,15 @@ export function GenEdRequestsPanel({ role, onChanged, refreshKey = 0 }) {
       notifyToast(st === "approved" ? `Request approved. ${r.data.summary || ""}` : st === "failed" ? (r.data.decision_note || "Request could not be completed.") : `Request ${r.data.status_label.toLowerCase()}.`, st === "failed" ? "error" : "success");
       load();
       if (st === "approved" && onChanged) onChanged();
-    } catch (e) { const message = e.response?.data?.detail || "Could not update the request."; setMsg({ ok: false, text: message }); notifyToast(message, "error"); }
     } catch (e) {
       setMsg({
         ok: false,
         text: e.response?.data?.detail || "Could not update the request.",
       });
+      notifyToast(e.response?.data?.detail || "Could not update the request.", "error");
+    } finally {
+      setBusy(null);
     }
-    setBusy(null);
   };
   const shown = open
     ? data.items

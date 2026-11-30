@@ -338,9 +338,7 @@ export default function HomePage({
           
           </h3>
           {tasks.length === 0 ? (
-            (
             <div className="home-insight-empty"><span aria-hidden="true">✓</span><div><strong>You’re all caught up</strong><small>No tasks need your attention right now.</small></div></div>
-          )
           ) : (
             <ul
               className="home-task-list"
@@ -351,29 +349,6 @@ export default function HomePage({
                   <span className="home-task-indicator" aria-hidden="true">{t.tone === "bad" ? "!" : "•"}</span>
                   <span className={`home-task-text${t.tone === "bad" ? " is-bad" : ""}`}>{t.text}</span>
                   {t.tab && <button className="home-task-open" type="button" onClick={() => onNavigate(t.tab)}>{taskActionLabel(t)}<span aria-hidden="true">→</span></button>}
-                <li
-                  key={i}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "6px 0",
-                    borderBottom: "1px solid #f3f4f6",
-                  }}
-                >
-                  <span className={t.tone === "bad" ? "is-bad" : ""}>
-                    {t.text}
-                  </span>
-                  {t.tab && (
-                    <button
-                      className="home-task-open"
-                      type="button"
-                      onClick={() => onNavigate(t.tab)}
-                    >
-                      Open
-                    </button>
-                  )}
                 </li>
               ))}
             </ul>
@@ -405,18 +380,6 @@ export default function HomePage({
                 ))}
               </ul>
             </>
-          <h3 className="home-insight-title">
-            <InsightHeadingIcon type="status" />
-            Scheduling status
-          </h3>
-          {status.length === 0 ? (
-            <p className="home-insight-body">Loading…</p>
-          ) : (
-            <ul className="home-insight-list">
-              {status.map((s, i) => (
-                <li key={i}>{s}</li>
-              ))}
-            </ul>
           )}
           <img
             className="home-insight-illustration"
@@ -445,34 +408,8 @@ export default function HomePage({
                 })}
               </ul>)}
           <img className="home-insight-illustration" src={recentNotificationsImage} alt="" aria-hidden="true" />
-          <h3 className="home-insight-title">
-            <InsightHeadingIcon type="notifications" />
-            Recent notifications
-          </h3>
-          {notes === null ? (
-            <p className="home-insight-body">Loading…</p>
-          ) : notes.length === 0 ? (
-            <p className="home-insight-body">No notifications.</p>
-          ) : (
-            <ul className="home-insight-list home-notification-list">
-              {notes.slice(0, 3).map((n) => (
-                <li
-                  className={n.is_read ? "is-read" : "is-unread"}
-                  key={n.id}
-                  title={n.message || n.title}
-                >
-                  {n.message || n.title}
-                </li>
-              ))}
-            </ul>
-          )}
-          <img
-            className="home-insight-illustration"
-            src={recentNotificationsImage}
-            alt=""
-            aria-hidden="true"
-          />
         </div>
+      </div>
       </div>
 
       {extra}

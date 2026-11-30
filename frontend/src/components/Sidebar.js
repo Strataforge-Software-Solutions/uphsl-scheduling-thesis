@@ -224,33 +224,6 @@ function NavIcon({ item }) {
   );
 }
 
-const NAV_GLYPHS = {
-  home: "⌂",
-  overview: "◫",
-  generate: "＋",
-  minors: "▤",
-  schedules: "▦",
-  schedule: "▦",
-  timetable: "▦",
-  exams: "▣",
-  conflicts: "△",
-  curriculum: "▣",
-  classlists: "☷",
-  availability: "◷",
-  coverage: "♧",
-  analytics: "▥",
-  activity: "↗",
-  audit: "≡",
-  accounts: "♙",
-  faculty: "♙",
-  rooms: "▤",
-  sections: "▦",
-  calendar: "▦",
-  settings: "⚙",
-  data: "◉",
-  profile: "♙",
-};
-
 /**
  * Shared sidebar used by every dashboard: school logo and name, text navigation (the current page has a left bar),
  * the signed-in user with role, and Sign out. Items' "icon" field is no longer shown (menus are text only).
@@ -292,24 +265,6 @@ function Sidebar({
     media.addEventListener?.("change", update);
     return () => media.removeEventListener?.("change", update);
   }, []);
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
-    try {
-      return window.localStorage.getItem("uphsl-sidebar-collapsed") === "true";
-    } catch {
-      return false;
-    }
-  });
-  React.useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        "uphsl-sidebar-collapsed",
-        String(sidebarCollapsed),
-      );
-    } catch {
-      /* storage is optional */
-    }
-  }, [sidebarCollapsed]);
-
   const sections = [];
   let currentSection = null;
   items.forEach((item) => {
@@ -378,17 +333,12 @@ function Sidebar({
         onMouseLeave={() => setNavTooltip(null)}
         onFocus={(event) => showNavTooltip(item.label, event.currentTarget)}
         onBlur={() => setNavTooltip(null)}
-        title={sidebarCollapsed ? item.label : undefined}
         onClick={() => {
           prefetch(item);
           onSelect(item.key);
         }}
       >
         <NavIcon item={item} />
-        <span className="app-nav-item-label">{item.label}</span>
-        <span className="app-nav-icon" aria-hidden="true">
-          {NAV_GLYPHS[item.key] || item.label.slice(0, 1)}
-        </span>
         <span className="app-nav-item-label">{item.label}</span>
       </button>
     </li>
@@ -412,7 +362,6 @@ function Sidebar({
         />
         <div
           className="app-sidebar-brand-copy"
-          className="app-sidebar-brand-copy"
         >
           <div className="app-sidebar-brand-name">{brandLabel}</div>
           <div className="app-sidebar-brand-sub">{workspaceLabel}</div>
@@ -429,20 +378,6 @@ function Sidebar({
         >
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d={sidebarCollapsed ? "M7 4l6 6-6 6" : "M13 4l-6 6 6 6"} />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className="app-sidebar-collapse"
-          onClick={() => setSidebarCollapsed((value) => !value)}
-          aria-label={
-            sidebarCollapsed ? "Expand navigation" : "Collapse navigation"
-          }
-          aria-expanded={!sidebarCollapsed}
-          title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d={sidebarCollapsed ? "m7 4 6 6-6 6" : "m13 4-6 6 6 6"} />
           </svg>
         </button>
       </div>
@@ -533,17 +468,6 @@ function Sidebar({
           {navTooltip.label}
         </div>
       )}
-      <button
-        className="app-sidebar-signout"
-        onClick={onSignOut}
-        aria-label="Sign out"
-        title={sidebarCollapsed ? "Sign out" : undefined}
-      >
-        <span className="app-sidebar-signout-label">Sign out</span>
-        <span className="app-sidebar-signout-icon" aria-hidden="true">
-          ↪
-        </span>
-      </button>
     </div>
   );
 }

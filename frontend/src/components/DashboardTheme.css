@@ -2208,11 +2208,11 @@ input[type="radio"] {
   margin: 0;
 }
 .home-task-list li {
-  flex-wrap: wrap;
+  min-width: 0;
 }
-.home-task-list li span {
-  min-width: 100px;
-  flex: 1 1 140px;
+.home-task-row .home-task-indicator,
+.home-task-row .home-task-text {
+  min-width: 0;
 }
 .home-task-list li button {
   position: relative;
