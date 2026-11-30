@@ -159,11 +159,6 @@ function Sidebar({
     if (activeSection) setCollapsedGroups((old) => old[activeSection] ? { ...old, [activeSection]: false } : old);
   }, [activeSection]);
 
-  const activeSection = sections.find((section) => section.items?.some((item) => item.key === activeKey))?.group;
-  React.useEffect(() => {
-    if (activeSection) setCollapsedGroups((old) => old[activeSection] ? { ...old, [activeSection]: false } : old);
-  }, [activeSection]);
-
   const toggleGroup = (group) =>
     setCollapsedGroups((old) => ({ ...old, [group]: !old[group] }));
   const prefetch = (item) => onPrefetch?.(item.key);
@@ -254,11 +249,11 @@ function Sidebar({
               </button>
               <div id={groupId} className={`app-nav-subnav-panel${collapsed ? " is-collapsed" : ""}`} aria-hidden={collapsed} inert={collapsed ? "" : undefined}>
                 <div className="app-nav-subnav-inner">
-                  <ul className="app-nav-subnav">
-              {(!collapsed || sidebarCollapsed) && (
-                <ul className="app-nav-subnav" id={groupId}>
-                  {section.items.map(navItem)}
-                  </ul>
+                  {(!collapsed || sidebarCollapsed) && (
+                    <ul className="app-nav-subnav" id={groupId}>
+                      {section.items.map(navItem)}
+                    </ul>
+                  )}
                 </div>
               </div>
             </li>

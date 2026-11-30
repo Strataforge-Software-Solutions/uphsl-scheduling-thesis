@@ -2493,26 +2493,19 @@ function CoverageTab() {
             />
           </div>
           <div className="coverage-form-grid">
-            <label>Faculty <span aria-hidden="true">*</span>
-              <TeacherPicker className="coverage-faculty-picker" options={facultyPickerOptions} value={form.faculty}
-                onChange={(faculty) => setForm((current) => ({ ...current, faculty }))} emptyLabel="Select faculty member"
-                placeholder="Select faculty member" ariaLabel="Faculty member" emptyText="No faculty found" footer="Search by name or employee ID." />
             <label>
               Faculty <span aria-hidden="true">*</span>
-              <CustomSelect
-                className="faculty-picker-select"
+              <TeacherPicker
+                className="coverage-faculty-picker"
+                options={facultyPickerOptions}
                 value={form.faculty}
-                onChange={(e) => setForm({ ...form, faculty: e.target.value })}
-              >
-                <option value="">Select faculty member</option>
-                {facultyList.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.full_name && f.full_name !== f.username
-                      ? `${f.full_name} (${f.username})`
-                      : f.username}
-                  </option>
-                ))}
-              </CustomSelect>
+                onChange={(faculty) => setForm((current) => ({ ...current, faculty }))}
+                emptyLabel="Select faculty member"
+                placeholder="Select faculty member"
+                ariaLabel="Faculty member"
+                emptyText="No faculty found"
+                footer="Search by name or employee ID."
+              />
             </label>
             <label>
               Absence date <span aria-hidden="true">*</span>

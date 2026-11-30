@@ -323,34 +323,6 @@ export function GenEdRequestsPanel({ role, onChanged, refreshKey = 0 }) {
     ? data.items
     : data.items.filter((x) => x.status === "pending");
   return (
-    <div
-      ref={boxRef}
-      id="gened-requests"
-      tabIndex={-1}
-      style={{
-        border: "1px solid #fde68a",
-        background: "#fffbeb",
-        borderRadius: 6,
-        padding: "10px 14px",
-        margin: "0 0 14px",
-        scrollMarginTop: 72,
-        outline: flash ? "2px solid #003366" : "none",
-        outlineOffset: 2,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 8,
-          flexWrap: "wrap",
-        }}
-      >
-        <strong style={{ color: "#92400e", fontSize: 14 }}>
-          Gen Ed move requests{" "}
-          {isRegistrar ? "from the Deans" : "(your college)"}: {data.pending}{" "}
-          pending
     <div ref={boxRef} id="gened-requests" className={`gened-requests-panel${flash ? " is-highlighted" : ""}`} tabIndex={-1}
       style={{ scrollMarginTop: 72 }}>
       <div className="gened-requests-heading">
@@ -420,10 +392,6 @@ export function GenEdRequestsPanel({ role, onChanged, refreshKey = 0 }) {
           <div style={{ marginTop: 3 }}>
             {x.current} → <b>{x.target}</b> · asked by {x.requested_by}
             {x.reason ? ` — “${x.reason}”` : ""}
-        <div key={x.id} className="gened-request-item">
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
-            <span style={{ background: TONE[x.status][0], color: TONE[x.status][1], borderRadius: 4, padding: "1px 8px", fontWeight: 600, fontSize: 12 }}>{x.status_label}</span>
-            <b>{x.subject}</b><span style={{ color: "#4b5563" }}>{x.section}</span>
           </div>
           {x.decision_note && (
             <div style={{ marginTop: 3, color: "#4b5563" }}>

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { createPortal } from "react-dom";
 import ModalPortal from "./ModalPortal";
 import API from "../services/api";
 import { formatDateTime } from "../utils/formatDateTime";

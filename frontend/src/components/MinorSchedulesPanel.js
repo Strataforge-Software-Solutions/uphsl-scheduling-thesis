@@ -1,6 +1,5 @@
 import CustomSelect from "./CustomSelect";
-import React, { useCallback, useEffect, useRef, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import API from "../services/api";
 import UnplacedResolve from "./UnplacedResolve";
@@ -317,7 +316,7 @@ function Tag({ bg, fg, children }) {
 }
 
 /* One section of one subject in one department: who (program + section + students), how it is shared, and when / where. */
-function Cell({ c, onOpen, onOpen }) {
+function Cell({ c, onOpen }) {
   const bad = c.conflicts.length > 0;
   const m = MODE[c.mode] || MODE.separate;
   const others = c.shared_with || [];
@@ -338,105 +337,23 @@ function Cell({ c, onOpen, onOpen }) {
         lineHeight: 1.45,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          gap: 6,
-          alignItems: "baseline",
-        }}
-      >
-        <span
-          style={{
-            minWidth: 0,
-            fontWeight: 600,
-            color: "#111827",
-            overflowWrap: "anywhere",
-          }}
-        >
-          {c.program.replace(/^BS |^BA /, "")} {c.section}
-        </span>
-        <span style={{ color: "#6b7280", fontSize: 11, textAlign: "right" }}>
-          {c.students} student{c.students === 1 ? "" : "s"}
-        </span>
-    <button type="button" className={`minor-comparison-entry${bad ? " has-conflict" : c.mode === "shared" ? " is-shared" : ""}`}
-      aria-haspopup="dialog" aria-label={`View details for ${c.program} ${c.section}`} onClick={() => onOpen(c)}>
       <div className="minor-comparison-entry-heading">
         <span className="minor-comparison-program">{c.program.replace(/^BS |^BA /, "")} {c.section}</span>
         <span className="minor-comparison-students">{c.students} student{c.students === 1 ? "" : "s"}</span>
       </div>
       <div className="minor-comparison-badges">
         <Tag bg={m.bg} fg={m.fg}>{m.label}</Tag>
-        {c.scheduled && (bad ? <Tag bg="#fee2e2" fg="#991b1b">Conflict</Tag> : <Tag bg="#ecfdf5" fg="#166534">No conflict</Tag>)}
-      <div
-        style={{ display: "flex", flexWrap: "wrap", gap: 5, margin: "6px 0" }}
-      >
-        <Tag bg={m.bg} fg={m.fg}>
-          {c.mode === "shared"
-            ? "Shared section"
-            : c.mode === "separate"
-              ? "Separate section"
-              : "Not scheduled"}
-        </Tag>
-        {c.scheduled &&
-          (bad ? (
-            <Tag bg="#fee2e2" fg="#991b1b">
-              Conflict
-            </Tag>
-          ) : (
-            <Tag bg="#ecfdf5" fg="#166534">
-              No conflict
-            </Tag>
-          ))}
+        {c.scheduled && (bad
+          ? <Tag bg="#fee2e2" fg="#991b1b">Conflict</Tag>
+          : <Tag bg="#ecfdf5" fg="#166534">No conflict</Tag>)}
       </div>
       {c.mode === "shared" && others.length > 0 && (
-        <div
-          style={{
-            fontSize: 12,
-            color: "#4b5563",
-            marginBottom: 5,
-            overflowWrap: "anywhere",
-          }}
-          title={others.join(", ")}
-        >
-          <span style={{ color: "#6b7280" }}>With: </span>
-          {others.join(", ")}
-        </div>
-      )}
-      {bad && (
-        <div
-          style={{
-            fontSize: 12,
-            color: "#991b1b",
-            marginBottom: 5,
-            overflowWrap: "anywhere",
-          }}
-        >
-          {c.conflicts.join(", ")}
-        </div>
-      )}
         <div className="minor-comparison-shared-with" title={others.join(", ")}>
           <span style={{ color: "#6b7280" }}>With: </span>{others.join(", ")}
-        </div>)}
+        </div>
+      )}
       {bad && <div className="minor-comparison-conflict">{c.conflicts.join(", ")}</div>}
       {c.blocks.map((b, i) => (
-        <div
-          key={i}
-          style={{
-            borderTop: i ? "1px dashed #e5e7eb" : "none",
-            paddingTop: i ? 5 : 0,
-            marginTop: i ? 5 : 0,
-          }}
-        >
-          <div style={{ color: "#003366", fontWeight: 600 }}>
-            {b.day} {b.time}
-          </div>
-          <div style={{ color: "#374151", overflowWrap: "anywhere" }}>
-            Room {b.room}
-          </div>
-          <div style={{ color: "#6b7280", overflowWrap: "anywhere" }}>
-            {b.teacher}
-          </div>
         <div key={i} className={`minor-comparison-block${i ? " is-additional" : ""}`}>
           <div className="minor-comparison-block-time">{b.day} · {b.time}</div>
           <div className="minor-comparison-block-room">Room {b.room}</div>
@@ -446,81 +363,6 @@ function Cell({ c, onOpen, onOpen }) {
     </button>
   );
 }
-
-function MinorScheduleDetailModal({ detail, onClose }) {
-  const closeRef = useRef(null);
-  const { subject, department, cell } = detail;
-  const mode = MODE[cell.mode] || MODE.separate;
-  const conflicts = cell.conflicts || [];
-
-  useEffect(() => {
-    const previousFocus = document.activeElement;
-    const previousRootOverflow = document.documentElement.style.overflow;
-    const previousOverflow = document.body.style.overflow;
-    const previousPaddingRight = document.body.style.paddingRight;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-    const onKeyDown = (event) => { if (event.key === "Escape") onClose(); };
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
-    if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
-    document.addEventListener("keydown", onKeyDown);
-    closeRef.current?.focus();
-    return () => {
-      document.documentElement.style.overflow = previousRootOverflow;
-      document.body.style.overflow = previousOverflow;
-      document.body.style.paddingRight = previousPaddingRight;
-      document.removeEventListener("keydown", onKeyDown);
-      previousFocus?.focus?.();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div className="minor-detail-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="minor-detail-modal" role="dialog" aria-modal="true" aria-labelledby="minor-detail-title">
-        <header className="minor-detail-header">
-          <div>
-            <div className="minor-detail-eyebrow">{DEPT_NAME[department] || department} · Schedule details</div>
-            <h2 id="minor-detail-title">{subject.code} — {subject.title}</h2>
-            <p>{subject.year_level} · {subject.units} unit{subject.units === 1 ? "" : "s"}</p>
-          </div>
-          <button ref={closeRef} type="button" className="minor-detail-close" onClick={onClose} aria-label="Close schedule details">×</button>
-        </header>
-        <div className="minor-detail-body">
-          <div className="minor-detail-summary">
-            <div><span>Department</span><strong>{DEPT_NAME[department] || department}</strong></div>
-            <div><span>Program and section</span><strong>{cell.program} · {cell.section}</strong></div>
-            <div><span>Enrollment</span><strong>{cell.students} student{cell.students === 1 ? "" : "s"}</strong></div>
-          </div>
-          <section className="minor-detail-status-card" aria-label="Schedule status">
-            <div className="minor-comparison-badges">
-              <Tag bg={mode.bg} fg={mode.fg}>{mode.label}</Tag>
-              {cell.scheduled && (conflicts.length
-                ? <Tag bg="#fee2e2" fg="#991b1b">Conflict</Tag>
-                : <Tag bg="#ecfdf5" fg="#166534">No conflict</Tag>)}
-            </div>
-            {cell.mode === "shared" && (cell.shared_with || []).length > 0 && (
-              <div className="minor-detail-shared"><strong>Shared with</strong><span>{cell.shared_with.join(", ")}</span></div>
-            )}
-            {conflicts.length > 0 && <div className="minor-detail-conflicts"><strong>Conflict details</strong><ul>{conflicts.map((conflict, index) => <li key={index}>{conflict}</li>)}</ul></div>}
-          </section>
-          <section className="minor-detail-schedule">
-            <h3>Scheduled periods</h3>
-            {cell.blocks?.length ? cell.blocks.map((block, index) => (
-              <div className="minor-detail-period" key={`${block.day}-${block.time}-${index}`}>
-                <div><span>Day and time</span><strong>{block.day} · {block.time}</strong></div>
-                <div><span>Room</span><strong>{block.room || "Not assigned"}</strong></div>
-                <div><span>Teacher</span><strong>{block.teacher || "Not assigned"}</strong></div>
-              </div>
-            )) : <p className="minor-detail-empty">No exam or class periods are scheduled for this section yet.</p>}
-          </section>
-        </button>
-        <footer className="minor-detail-footer"><button type="button" onClick={onClose}>Close</button></footer>
-      </section>
-    </div>,
-    document.body,
-  );
-}
-
 export function Comparison({ data }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -529,9 +371,7 @@ export function Comparison({ data }) {
   useEffect(() => {
     setPage(1);
   }, [data]);
-  const [selectedDetail, setSelectedDetail] = useState(null);
   const closeButtonRef = useRef(null);
-  const closeDetail = useCallback(() => setSelectedDetail(null), []);
   useEffect(() => {
     if (!selectedDetail) return undefined;
     const previousFocus = document.activeElement;
@@ -777,7 +617,6 @@ export function Comparison({ data }) {
           </tbody>
         </table>
       </div>
-      {selectedDetail && <MinorScheduleDetailModal detail={selectedDetail} onClose={closeDetail} />}
       {selectedDetail &&
         createPortal(
           <MinorScheduleDetailModal
