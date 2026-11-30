@@ -47,12 +47,6 @@ function classHome(role, [d, failed], nav, onNavigate, name, scope, labelMap, hi
     if (d.overloaded) tasks.push({ text: `${d.overloaded} ${d.overloaded === 1 ? "teacher is" : "teachers are"} over the weekly load limit.`, tab: "analytics", tone: "bad" });
   }
   const status = d ? {
-    summary: `${d.class_periods} class ${d.class_periods === 1 ? "period" : "periods"} scheduled`,
-    metrics: [
-      { label: "Draft review", value: d.draft, tone: d.draft ? "warn" : "ok" },
-      { label: "Approved", value: d.approved, tone: "info" },
-      { label: "Published", value: d.published, tone: d.published ? "ok" : "neutral" },
-    ],
     checks: [
       { label: d.conflicts ? `${d.conflicts} scheduling ${d.conflicts === 1 ? "conflict" : "conflicts"} need attention` : "No scheduling conflicts", tone: d.conflicts ? "bad" : "ok" },
       { label: d.overloaded ? `${d.overloaded} ${d.overloaded === 1 ? "teacher is" : "teachers are"} over the weekly limit` : "Faculty workload is within limits", tone: d.overloaded ? "warn" : "ok" },
@@ -85,11 +79,6 @@ export function PrincipalHome({ level, levelName, overview, nav, onNavigate, nam
   if (c.unverified_subjects) tasks.push({ text: `${c.unverified_subjects} curriculum line(s) are unverified.`, tab: "curriculum", tone: "warn" });
   const status = {
     summary: `Academic year ${overview.academic_year || "–"}`,
-    metrics: [
-      { label: "Timetables", value: overview.runs.length, tone: overview.runs.length ? "info" : "warn" },
-      { label: "Periods placed", value: overview.runs.reduce((n, r) => n + (r.entry_count || 0), 0), tone: "info" },
-      { label: "Awaiting approval", value: c.pending_review, tone: c.pending_review ? "warn" : "ok" },
-    ],
     checks: [
       { label: c.open_conflicts ? `${c.open_conflicts} open conflicts need attention` : "No open timetable conflicts", tone: c.open_conflicts ? "bad" : "ok" },
       { label: c.unverified_subjects ? `${c.unverified_subjects} curriculum lines need verification` : "Curriculum is verified", tone: c.unverified_subjects ? "warn" : "ok" },

@@ -322,13 +322,6 @@ export default function HomePage({
       )}
 
       <div className="home-insight-grid">
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))",
-          gap: 16,
-        }}
-      >
         <div className="home-insight-card home-pending-card">
           <h3 className="home-insight-title">
             
@@ -366,14 +359,7 @@ export default function HomePage({
             <p className="home-insight-body">{status.error}</p>
           ) : (
             <>
-              <div className="home-status-summary">{status.summary}</div>
-              <div className="home-status-metrics">
-                {status.metrics.map((metric) => (
-                  <div className={`home-status-metric tone-${metric.tone || "neutral"}`} key={metric.label}>
-                    <span>{metric.label}</span><strong>{metric.value}</strong>
-                  </div>
-                ))}
-              </div>
+              {status.summary && <div className="home-status-summary">{status.summary}</div>}
               <ul className="home-status-checks">
                 {status.checks.map((check) => (
                   <li className={`tone-${check.tone || "ok"}`} key={check.label}><span aria-hidden="true">{check.tone === "warn" || check.tone === "bad" ? "!" : "✓"}</span>{check.label}</li>
@@ -409,7 +395,6 @@ export default function HomePage({
               </ul>)}
           <img className="home-insight-illustration" src={recentNotificationsImage} alt="" aria-hidden="true" />
         </div>
-      </div>
       </div>
 
       {extra}

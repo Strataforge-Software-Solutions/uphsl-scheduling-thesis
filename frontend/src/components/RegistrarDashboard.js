@@ -232,7 +232,7 @@ function RegistrarDashboard() {
         />
 
         <div className="app-page-body motion-page-content" key={activeTab}>
-          {activeTab !== "home" && (
+          {activeTab !== "home" && !["generate", "minors", "schedules", "exams", "conflicts"].includes(activeTab) && (
             <HowToUse role="registrar" tab={activeTab} />
           )}
           {activeTab === "home" && (

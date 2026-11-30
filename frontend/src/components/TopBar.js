@@ -602,15 +602,7 @@ function AvatarMenu({ userName, onLockScreen }) {
             className="app-avatar-menu-item"
             onClick={() => {
               setOpen(false);
-              const lockedAt = Date.now();
-              if (!sessionStorage.getItem("app_session_started_at"))
-                sessionStorage.setItem(
-                  "app_session_started_at",
-                  String(lockedAt),
-                );
-              sessionStorage.setItem("app_lock_started_at", String(lockedAt));
-              sessionStorage.setItem("app_screen_locked", "true");
-              window.dispatchEvent(new Event("app-screen-lock"));
+              onLockScreen();
             }}
           >
             Lock screen
@@ -625,18 +617,6 @@ function AvatarMenu({ userName, onLockScreen }) {
             }}
           >
             My settings
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="app-avatar-menu-item app-avatar-lock-item"
-            onClick={() => {
-              setOpen(false);
-              onLockScreen();
-            }}
-          >
-            <LockIcon />
-            <span>Lock screen</span>
           </button>
           <button
             type="button"

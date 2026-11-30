@@ -265,7 +265,7 @@ function FacultyDashboard({
         />
 
         <div className="app-page-body motion-page-content" key={activeTab}>
-          {facultyType === "dean" && activeTab !== "home" && (
+          {facultyType === "dean" && activeTab !== "home" && !["conflicts", "exams"].includes(activeTab) && (
             <HowToUse role="dean" tab={activeTab} />
           )}
           {facultyType === "dean" && (
