@@ -49,14 +49,14 @@ export function dayRows(data) {
 
 const toHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
-/* A free-time chip; clickable (Dean's assignment) when the time is long enough for the subject. */
+/* A free-time chip; clickable when the time is long enough for the subject. */
 function Chip({ day, x, kind, onPick, need, style, children }) {
   const fits = x.b - x.a >= need;
   const base = { display: "inline-block", margin: "0 4px 4px 0", padding: "2px 7px", borderRadius: 6, fontSize: 12, whiteSpace: "nowrap", ...style };
   if (!onPick) return <span style={base}>{children}</span>;
   return (
     <button type="button" disabled={!fits} onClick={() => onPick({ day, a: x.a, b: x.b, kind })}
-      title={fits ? "Assign the subject to this teacher at this time" : "Too short for this subject"}
+      title={fits ? "Use this teacher, preferred day, and time window" : "Too short for this subject"}
       style={{ ...base, cursor: fits ? "pointer" : "not-allowed", opacity: fits ? 1 : 0.5, boxShadow: "none", textDecoration: fits ? "underline dotted" : "none" }}>
       {children}
     </button>
@@ -65,8 +65,7 @@ function Chip({ day, x, kind, onPick, need, style, children }) {
 
 export default function FacultyTimePopover({ teachers = [], initialId = "", semester, programId = "", yearLevel = "", subjectCode = "", onClose,
   needMinutes = 0, onAssign }) {
-  /* Dean only (onAssign given): click one of the teacher's free times to assign THIS subject to them on that day and time -- inside
-     their preference ("Best time") or overriding it ("Also possible"). It fills the subject's row in the Generate list. */
+  /* Clicking a free time fills the subject's teacher, preferred day, and time window in the Generate list. */
   const [pick, setPick] = useState(null);              // { day, a, b, kind: "best" | "also", start }
   const [fid, setFid] = useState(String(initialId || (teachers[0] || {}).id || ""));
   const [data, setData] = useState(null);
@@ -159,7 +158,7 @@ export default function FacultyTimePopover({ teachers = [], initialId = "", seme
             </div>
             {canAssign && !pick && (
               <div style={{ marginTop: 8, fontSize: 12, color: "#1e3a8a" }}>
-                Click a time above to assign <strong>{subjectCode}</strong> to {data.name} on that day ({needMinutes / 60} hrs needed).
+                Click a time above to prefer <strong>{subjectCode}</strong> with {data.name} on that day ({needMinutes / 60} hrs needed).
               </div>
             )}
             {canAssign && pick && (() => {
@@ -170,8 +169,8 @@ export default function FacultyTimePopover({ teachers = [], initialId = "", seme
               return (
                 <div role="group" aria-label="Assign this time" style={{ marginTop: 10, padding: "10px 12px", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 6, fontSize: 13, color: "#111827" }}>
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                    <span>Assign <strong>{subjectCode}</strong> to <strong>{data.name}</strong> on <strong>{DAYS_FULL[pick.day] || pick.day}</strong>, starting</span>
-                    <CustomSelect aria-label="Start of the assigned time" value={start} onChange={(e) => setPick({ ...pick, start: Number(e.target.value) })}
+                    <span>Prefer <strong>{subjectCode}</strong> with <strong>{data.name}</strong> on <strong>{DAYS_FULL[pick.day] || pick.day}</strong>, starting</span>
+                    <CustomSelect aria-label="Start of the selected time window" value={start} onChange={(e) => setPick({ ...pick, start: Number(e.target.value) })}
                       style={{ fontSize: 13, padding: "3px 6px" }}>
                       {starts.map((m) => <option key={m} value={m}>{fmt(m)}</option>)}
                     </CustomSelect>
@@ -181,21 +180,20 @@ export default function FacultyTimePopover({ teachers = [], initialId = "", seme
                     <div style={{ marginTop: 6, color: "#92400e" }}>This is outside {data.name}'s preferred / available time: you are overriding their preference.</div>
                   )}
                   <div style={{ marginTop: 6, color: "#4b5563", fontSize: 12 }}>
-                    This sets the Professor, Day and Start / End of {subjectCode} in the Generate list. Nothing is saved until you press Generate,
-                    which places it there if the room and the students are free too (otherwise it is skipped with the reason).
+                    This sets the Professor, preferred Day, and Start / End window in the Generate list. Generate tries that day first and may use another feasible day if needed. Nothing is saved until you press Generate, and all room, teacher, and student conflicts are still checked.
                   </div>
                   <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
                     <button type="button" onClick={() => setPick(null)} style={{ background: "white", color: "#003366", border: "1px solid #003366", borderRadius: 6, padding: "4px 12px", fontSize: 13, cursor: "pointer" }}>Cancel</button>
                     <button type="button" onClick={() => onAssign(Number(fid), pick.day, toHHMM(start), toHHMM(start + needMinutes))}
                       style={{ background: "#003366", color: "white", border: "none", borderRadius: 6, padding: "4px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-                      Assign to this time
+                      Use this preference
                     </button>
                   </div>
                 </div>
               );
             })()}
             <div style={{ marginTop: 6, fontSize: 12, color: "#4b5563" }}>
-              Best time = their preferred / available time minus the classes they already teach{data.submitted ? "" : " (nothing submitted: 7:00 AM-8:00 PM minus their classes)"}. Generate uses these first.
+              Best time = their preferred / available time minus the classes they already teach{data.submitted ? "" : " (nothing submitted: 7:00 AM-8:00 PM minus their classes)"}. Generate tries these first.
               Also possible = the rest of the day (not marked unavailable, no class): Generate may use it when needed, and a Dean may place a class there by hand.
             </div>
             <div style={{ marginTop: 6, fontSize: 12, color: "#6b7280" }}>Drafts that this Generate would replace are not counted. This is for information only; Generate checks everything again.</div>

@@ -14,9 +14,9 @@ function clip(intervals, range) {
 }
 
 /* Free time inside the range, per day: [{day, a, b}] in week order. */
-function freeInRange(teacher, range) {
+function freeInRange(teacher, range, day = "") {
   const out = [];
-  DAYS.forEach((d) => clip((teacher.free || {})[d] || [], range).forEach(([a, b]) => out.push({ day: d, a, b })));
+  DAYS.filter((d) => !day || d === day).forEach((d) => clip((teacher.free || {})[d] || [], range).forEach(([a, b]) => out.push({ day: d, a, b })));
   return out;
 }
 
@@ -44,7 +44,7 @@ const hrs = (n) => `${Math.round(n * 100) / 100}`;
 
 /* teachers: [{id, label, current_hours, max_hours, free, preferred}]; row: {blocks, sections, total_hours};
    range: [startMin, endMin] or null; otherHours(teacherId): hours of OTHER rows already chosen for that teacher. */
-export function rankProfessors(teachers, row, range, otherHours = () => 0) {
+export function rankProfessors(teachers, row, range, otherHours = () => 0, preferredDay = "") {
   const suggested = [], others = [];
   // Guard (the caller only ranks a row whose data has loaded): a missing row or teacher list must never break the dialog.
   if (!row || !Array.isArray(teachers)) {
@@ -60,15 +60,21 @@ export function rankProfessors(teachers, row, range, otherHours = () => 0) {
     const within = !(t.max_hours > 0) || after <= t.max_hours + 1e-9;
     const free = freeInRange(t, range);
     const ok = row.sections > 0 ? fits(free, blocks, row.sections) : free.some((f) => f.b - f.a >= longest);
+    const preferredDayFree = preferredDay ? freeInRange(t, range, preferredDay) : [];
+    const fitsPreferredDay = preferredDay && (row.sections > 0
+      ? fits(preferredDayFree, blocks, row.sections)
+      : preferredDayFree.some((f) => f.b - f.a >= longest));
     const loadText = `${hrs(load)} of ${t.max_hours} hrs`;
     if (within && ok) {
-      const first = free.filter((f) => f.b - f.a >= longest).slice(0, 2).map((f) => `${f.day} ${clock(f.a)}-${clock(f.b)}`);
-      suggested.push({ teacher: t, why: `Free ${first.join(", ")} · ${loadText}`, pref: preferredOverlap(t, free), load });
+      const dayOptions = fitsPreferredDay ? preferredDayFree : free;
+      const first = dayOptions.filter((f) => f.b - f.a >= longest).slice(0, 2).map((f) => `${f.day} ${clock(f.a)}-${clock(f.b)}`);
+      suggested.push({ teacher: t, why: `Free ${first.join(", ")}${preferredDay && !fitsPreferredDay ? " (other days)" : ""} · ${loadText}`,
+        pref: preferredOverlap(t, free), load, fitsPreferredDay: !!fitsPreferredDay });
     } else {
       others.push({ teacher: t, badge: !within ? `Over weekly limit (${hrs(after)} of ${t.max_hours} hrs)` : "No matching free time", loadText });
     }
   });
-  suggested.sort((x, y) => (y.pref - x.pref) || (x.load - y.load) || String(x.teacher.label).localeCompare(String(y.teacher.label)));
+  suggested.sort((x, y) => (Number(y.fitsPreferredDay) - Number(x.fitsPreferredDay)) || (y.pref - x.pref) || (x.load - y.load) || String(x.teacher.label).localeCompare(String(y.teacher.label)));
   others.sort((x, y) => String(x.teacher.label).localeCompare(String(y.teacher.label)));
   return { suggested, others, missing: false };
 }

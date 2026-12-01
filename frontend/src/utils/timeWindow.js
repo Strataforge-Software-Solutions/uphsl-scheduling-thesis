@@ -70,8 +70,9 @@ export const needHint = (subject, start) => (start
   : `Needs ${hrsText(needMinutes(subject))} in one block`);
 
 /* Advice only: is there free time of the professor (free = { Mon: [[a, b]], ... } in minutes) that holds the class inside [a, b]? */
-export function professorFits(free, need, a, b) {
-  return Object.values(free || {}).some((ws) => (ws || []).some(([x, y]) => Math.min(b, y) - Math.max(a, x) >= need));
+export function professorFits(free, need, a, b, day = "") {
+  const days = day ? [day] : Object.keys(free || {});
+  return days.some((d) => ((free || {})[d] || []).some(([x, y]) => Math.min(b, y) - Math.max(a, x) >= need));
 }
 
 // "Mon 10:00 AM-1:00 PM, Sat 7:00 AM-4:30 PM": the professor's free windows (availability minus the classes they already teach)

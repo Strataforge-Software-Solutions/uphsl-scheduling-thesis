@@ -10,22 +10,30 @@ export function loadText(o) {
   return o.after_generate_hours != null ? `${o.load_text}, after Generate: ${hrs(o.after_generate_hours)} hrs` : o.load_text;
 }
 
-export function groupOptions(groups, { currentId } = {}) {
+export function groupOptions(groups, { currentId, preferredDay = "", teachers = {}, start = "", end = "", needMinutes = 0 } = {}) {
   if (!groups) return [];
-  const row = (o, group) => ({
-    id: o.id,
-    label: `${o.label} (${loadText(o)})${String(o.id) === String(currentId ?? "") ? " (current)" : ""}`,
-    detail: o.tag,
-    group,
-    disabled: !o.selectable,
-    notConnected: !!o.not_connected,
-    person: o,
-    search: `${o.full_name || ""} ${o.school_id || ""} ${o.username || ""}`,
-  });
+  const preferredMinutes = (o) => {
+    const rangeStart = start ? Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) : 0;
+    const rangeEnd = end ? Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5)) : 24 * 60;
+    const t = teachers[o.id];
+    return ((t?.free || {})[preferredDay] || []).some(([a, b]) => Math.min(b, rangeEnd) - Math.max(a, rangeStart) >= needMinutes);
+  };
+  const group = (items, name) => (items || []).map((o, index) => ({ o, index }))
+    .sort((a, b) => (Number(preferredMinutes(b.o)) - Number(preferredMinutes(a.o))) || a.index - b.index)
+    .map(({ o }) => ({
+      id: o.id,
+      label: `${o.label} (${loadText(o)})${preferredDay ? (preferredMinutes(o) ? ` · fits ${preferredDay}` : " · other days may fit") : ""}${String(o.id) === String(currentId ?? "") ? " (current)" : ""}`,
+      detail: o.tag,
+      group: name,
+      disabled: !o.selectable,
+      notConnected: !!o.not_connected,
+      person: o,
+      search: `${o.full_name || ""} ${o.school_id || ""} ${o.username || ""}`,
+    }));
   return [
-    ...(groups.suggested || []).map((o) => row(o, GROUP_SUGGESTED)),
-    ...(groups.qualified || []).map((o) => row(o, GROUP_QUALIFIED)),
-    ...(groups.other_shown ? (groups.other || []).map((o) => row(o, GROUP_OTHER)) : []),
+    ...group(groups.suggested, GROUP_SUGGESTED),
+    ...group(groups.qualified, GROUP_QUALIFIED),
+    ...(groups.other_shown ? group(groups.other, GROUP_OTHER) : []),
   ];
 }
 

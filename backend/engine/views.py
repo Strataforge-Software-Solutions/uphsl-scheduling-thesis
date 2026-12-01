@@ -729,35 +729,50 @@ def room_choice_error(role, sub, room, dept, rooms, gym):
 
 
 def _preview_choices(request, subjects_by_section, rooms):
-    """Validate the optional per-subject Room / Start / End picked in the curriculum preview.
-    Returns (error text | "", {subject_id: room_id}, {subject_id: (start_min, end_min)})."""
+    """Validate per-subject room, day preference, and Start / End choices from the generation preview."""
     from rooms import rules as rr
     from .scheduler import _room_matches_subject, _slot_minutes
     subs = {sub.id: sub for lst in subjects_by_section.values() for sub in lst}
     by_room = {r.id: r for r in rooms}
     gym = any(getattr(r, "room_type", "") == "gym" for r in rooms)
-    choices, windows = {}, {}
+    choices, windows, preferred_days = {}, {}, {}
+    raw_days = request.data.get("preferred_days") or {}
+    if not isinstance(raw_days, dict):
+        return "Day preferences are not valid.", {}, {}, {}
+    valid_days = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+    for key, day in raw_days.items():
+        if day in (None, ""):
+            continue
+        try:
+            sid = int(key)
+        except (TypeError, ValueError):
+            return "Day preferences are not valid.", {}, {}, {}
+        day = str(day)[:3].title()
+        if day not in valid_days:
+            return "The preferred day is not valid.", {}, {}, {}
+        if sid in subs:
+            preferred_days[sid] = day
     for key, rid in (request.data.get("room_choices") or {}).items():
         if rid in (None, "", 0):
             continue
         try:
             sid, rid = int(key), int(rid)
         except (TypeError, ValueError):
-            return "Room choices are not valid.", {}, {}
+            return "Room choices are not valid.", {}, {}, {}
         sub, room = subs.get(sid), by_room.get(rid)
         if sub is None:
             continue
         if room is None:
-            return f"The room chosen for {sub.code} does not exist or is not available.", {}, {}
+            return f"The room chosen for {sub.code} does not exist or is not available.", {}, {}, {}
         dept = next((sec.program.department for sec, lst in subjects_by_section.items() if sub in lst), None)
         err = room_choice_error(getattr(request.user, "role", ""), sub, room, dept, rooms, gym)
         if err:
-            return err, {}, {}
+            return err, {}, {}, {}
         choices[sid] = rid
     for key, w in (request.data.get("time_windows") or {}).items():
         if isinstance(w, dict) and w.get("day"):
             if str(w["day"])[:3].title() not in {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}:
-                return "The chosen day is not valid.", {}, {}
+                return "The chosen day is not valid.", {}, {}, {}
         if not isinstance(w, dict) or not (w.get("start") or w.get("end")):
             continue
         try:
@@ -765,17 +780,17 @@ def _preview_choices(request, subjects_by_section, rooms):
             a = _slot_minutes(w.get("start") or "00:00")
             b = _slot_minutes(w.get("end") or "23:59")
         except (TypeError, ValueError):
-            return "Start / End times are not valid.", {}, {}
+            return "Start / End times are not valid.", {}, {}, {}
         if sid in subs:
             if b <= a:
-                return f"{subs[sid].code}: the End Time must be later than the Start Time.", {}, {}
+                return f"{subs[sid].code}: the End Time must be later than the Start Time.", {}, {}, {}
             from .scheduler import window_need_minutes
             need = window_need_minutes(subs[sid])
             if b - a < need:
                 return (f"{subs[sid].code} needs an unbroken {need / 60:g}-hour class period, but the chosen Start and End Time is only "
-                        f"{(b - a) / 60:g} hour(s). Choose a longer window (or 'Any time')."), {}, {}
+                        f"{(b - a) / 60:g} hour(s). Choose a longer window (or 'Any time')."), {}, {}, {}
             windows[sid] = (a, b)
-    return "", choices, windows
+    return "", choices, windows, preferred_days
 
 
 @api_view(["POST"])
@@ -997,7 +1012,7 @@ def generate_schedule_view(request):
         room_assign = _room_rules.load_assignments({sub.id for subs in subjects_by_section.values() for sub in subs})
         # Room / Start / End chosen in the curriculum preview (this run only): the chosen room is tried first for that subject
         # (kept ahead of the saved preferred room), and the start-end time is a hard window for its classes.
-        _pre_err, _choices, _windows = _preview_choices(request, subjects_by_section, rooms)
+        _pre_err, _choices, _windows, _preferred_days = _preview_choices(request, subjects_by_section, rooms)
         if _pre_err:
             # undo everything this request did so far (the replaced drafts, any shared-class joins): a refused choice changes nothing
             transaction.set_rollback(True)
@@ -1022,7 +1037,7 @@ def generate_schedule_view(request):
         _btok = _room_rules.use_share_busy(_busy)
         _tok = _room_rules.use_assignments(room_assign)
         _ttok = _room_rules.use_time_windows(_windows)
-        # the day the Dean assigned from the Faculty time window (optional): that subject is placed on that day only
+        # Legacy callers can still send a required day in time_windows; the current UI sends soft preferred_days separately.
         _dtok = _room_rules.use_day_choices({int(k): str(w["day"])[:3].title() for k, w in (request.data.get("time_windows") or {}).items()
                                              if isinstance(w, dict) and w.get("day") and str(k).isdigit()})
         _ptok = _room_rules.use_teacher_choices(_teacher_choices)
@@ -1038,6 +1053,7 @@ def generate_schedule_view(request):
                 dept_building={d.department: d.building for d in DepartmentBuilding.objects.all()},
                 teacher_caps=teacher_caps,
                 preference_profile=preference_profile,
+                preferred_days=_preferred_days,
             )
             # unresolved reasons are built inside the engine while the assignments are still active
         finally:
@@ -1112,6 +1128,25 @@ def generate_schedule_view(request):
             for v in {(u[0].id, u[1].id): u for u in unresolved}.values()
         ]
 
+        day_preference_notes = []
+        if _preferred_days:
+            by_subject_section_days = {}
+            for assignment in assignments:
+                by_subject_section_days.setdefault((assignment.subject.id, assignment.section.id), set()).add(
+                    assignment.timeslot.day[:3].title())
+            sections_by_id = {section.id: section for section in subjects_by_section}
+            subjects_by_id = {subject.id: subject for subject in
+                              (subject for values in subjects_by_section.values() for subject in values)}
+            for (subject_id, section_id), actual_days in by_subject_section_days.items():
+                preferred = _preferred_days.get(subject_id)
+                if preferred and preferred not in actual_days:
+                    day_preference_notes.append({
+                        "subject": subjects_by_id[subject_id].code,
+                        "section": sections_by_id[section_id].name,
+                        "preferred_day": preferred,
+                        "scheduled_days": sorted(actual_days),
+                    })
+
         # Workload check of the generated result (every schedule of the semester counted, shared
         # minor classes once), with the lowest-priority generated class named and replacement ideas.
         workload_warnings = _wl.generation_warnings({a.teacher.id for a in assignments}, semester)
@@ -1167,6 +1202,7 @@ def generate_schedule_view(request):
             "minor": {"placed": phase_breakdown["minor"][0], "unresolved": phase_breakdown["minor"][1]},
             "major": {"placed": phase_breakdown["major"][0], "unresolved": phase_breakdown["major"][1]},
         },
+        "day_preference_notes": day_preference_notes,
         "generation_metrics": {
             "preference_profile": preference_profile,
             "elapsed_seconds": round(time.time() - t0, 3),

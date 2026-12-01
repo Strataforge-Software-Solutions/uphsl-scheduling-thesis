@@ -799,6 +799,10 @@ class PreviewChoicesTests(Base):
         r = self.client.get("/api/rooms/preview-choices/")
         self.assertTrue(len(r.data["rooms"]) >= 1)
         self.assertTrue(all("id" in x and "capacity" in x for x in r.data["rooms"]))
+        r = self.client.get("/api/rooms/preview-choices/", {"program_id": self.prog.id, "year_level": "1st Year", "semester": "1st Sem"})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(all("free_by_day" in x for x in r.data["rooms"]))
+        self.assertTrue(all(isinstance(x["free_by_day"], dict) for x in r.data["rooms"]))
 
     def test_bad_choices_are_rejected_before_anything_is_saved(self):
         sub = self._sub()
@@ -3496,6 +3500,39 @@ class AssignedDayTests(Base):
         r = self.go({"start": "14:00", "end": "16:00", "day": "Funday"})
         self.assertEqual(r.status_code, 400, r.data)
         self.assertIn("day", r.data["detail"].lower())
+
+    def test_preferred_day_falls_back_when_busy_and_reports_the_fallback(self):
+        for hour in (14, 15):
+            Schedule.objects.create(subject=Subject.objects.get(code="TST100"), section=self.sec[0], teacher=self.teachers[2],
+                                    room=self.rooms[0], timeslot=TimeSlot.objects.get(day="Thu", start_time=dtime(hour)),
+                                    term="1st Sem", status="approved")
+        response = self.gen(program_id=self.prog8.id, teacher_choices={str(self.sub.id): self.teachers[2].id},
+                            room_choices={str(self.sub.id): self.rooms[0].id},
+                            time_windows={str(self.sub.id): {"start": "14:00", "end": "16:00"}},
+                            preferred_days={str(self.sub.id): "Thu"})
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertFalse(response.data["conflicts"])
+        rows = list(Schedule.objects.filter(section=self.sec8).select_related("timeslot"))
+        self.assertTrue(rows)
+        self.assertNotIn("Thu", {row.timeslot.day for row in rows})
+        self.assertTrue(any(note["subject"] == self.sub.code and note["preferred_day"] == "Thu"
+                            for note in response.data["day_preference_notes"]))
+
+    def test_preferred_day_is_used_when_it_has_a_feasible_slot(self):
+        response = self.gen(program_id=self.prog8.id, teacher_choices={str(self.sub.id): self.teachers[2].id},
+                            room_choices={str(self.sub.id): self.rooms[0].id},
+                            time_windows={str(self.sub.id): {"start": "14:00", "end": "16:00"}},
+                            preferred_days={str(self.sub.id): "Thu"})
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertFalse(response.data["conflicts"])
+        rows = list(Schedule.objects.filter(section=self.sec8).select_related("timeslot"))
+        self.assertEqual({row.timeslot.day for row in rows}, {"Thu"})
+        self.assertFalse(response.data["day_preference_notes"])
+
+    def test_invalid_preferred_day_is_rejected(self):
+        response = self.gen(program_id=self.prog8.id, preferred_days={str(self.sub.id): "Funday"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("day", response.data["detail"].lower())
 
 
 class GenEdMoveRequestTests(Base):

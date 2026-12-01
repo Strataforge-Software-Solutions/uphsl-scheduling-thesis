@@ -102,20 +102,40 @@ def preview_choices(request):
     room_objs = list(qs.order_by("building", "room_number", "name"))
     rooms = [_room_json(r, depts) for r in room_objs]
     saved = {}
+    saved_fixed = {}
     pid = request.query_params.get("program_id")
     if is_dean and pid:
         for a in SubjectRoomAssignment.objects.filter(subject__program_id=pid, subject__program__department__in=depts):
             if a.preferred_room_id:
                 saved[a.subject_id] = a.preferred_room_id
-    out = {"rooms": rooms, "saved": saved}
+                saved_fixed[a.subject_id] = bool(a.is_fixed)
+    out = {"rooms": rooms, "saved": saved, "saved_fixed": saved_fixed}
     # Optional, read-only extras for the Generate preview: free hours per room in the semester, and per subject the rooms that
-    # Generate would accept for this role (the same check as engine.views.room_choice_error).
+    # Generate would accept for this role (the same check as engine.views.room_choice_error), plus available ranges for ranking.
     semester = request.query_params.get("semester")
     if semester:
-        from .usage import free_hours
-        hours = free_hours([r.id for r in room_objs], semester)
+        from engine.models import Schedule
+        from .usage import free_hours, free_intervals
+        exclude_ids = []
+        year = request.query_params.get("year_level")
+        only_missing = str(request.query_params.get("only_missing", "")).lower() in ("1", "true", "yes")
+        if pid and year and not only_missing:
+            try:
+                kind = "minor" if u.role == "registrar" else "major"
+                drafts = Schedule.objects.filter(
+                    section__program_id=int(pid), section__year_level=year, section__semester=semester,
+                    subject__classification=kind, status="draft",
+                )
+                keep_edited = str(request.query_params.get("keep_edited", "true")).lower() not in ("0", "false", "no")
+                drafts = drafts.filter(is_manual_override=False) if keep_edited else drafts.filter(qualification_override__isnull=True)
+                exclude_ids = list(drafts.values_list("pk", flat=True))
+            except (TypeError, ValueError):
+                exclude_ids = []
+        intervals = free_intervals([r.id for r in room_objs], semester, exclude_schedule_ids=exclude_ids)
+        hours = free_hours([r.id for r in room_objs], semester, exclude_schedule_ids=exclude_ids)
         for x in rooms:
             x["free_hours"], x["total_hours"] = hours["free"].get(x["id"], hours["total"]), hours["total"]
+            x["free_by_day"] = intervals.get(x["id"], {})
         out["week_hours"] = hours["total"]
     year = request.query_params.get("year_level")
     if pid and semester and year:

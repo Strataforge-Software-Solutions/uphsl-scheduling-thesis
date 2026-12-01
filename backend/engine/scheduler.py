@@ -571,7 +571,7 @@ def is_consistent(triple, section, subject, assigned_so_far):
 
 def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availability_rules, max_steps=50000,
                        locked_assignments=None, time_budget_seconds=8, dept_building=None, teacher_caps=None,
-                       preference_profile="balanced"):
+                       preference_profile="balanced", preferred_days=None):
     """
     Returns (assignments, unresolved). On failure, returns the partial
     assignment plus a conflict report of variables that could not be placed.
@@ -753,6 +753,15 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
                 total += max(0, current[0] - previous[1])
         return total
 
+    preferred_days = preferred_days or {}
+
+    def _preferred_day_rank(subject, slot):
+        day = preferred_days.get(subject.id)
+        if not day:
+            return 0
+        preferred_index = _DAY_INDEX.get(str(day)[:3].lower(), -1)
+        return 0 if any(k[0] == preferred_index for k in _slot_keys(slot)) else 1
+
     def backtrack(remaining):
         if not remaining:
             return True
@@ -834,9 +843,10 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
             availability_rank = _av.outside_preferred(t[0].id, t[2])
             no_gap_rank = _no_gap(t)
             day_load = section_day_load.get((section.id, k[0]), 0) + (2 if k[0] == 5 else 0)
+            preferred_day_rank = _preferred_day_rank(subject, t[2])
             if preference_profile == "honor_preferences":
                 return (
-                    preferred_teacher_rank, room_rank, availability_rank,
+                    preferred_day_rank, preferred_teacher_rank, room_rank, availability_rank,
                     _lab_taken_by_lecture(t[1], subject), no_gap_rank, k[0] >= 6,
                     (k[0] >= 3) if has_lab else False, day_load,
                     _room_pref_cached(t[1]),
@@ -845,7 +855,7 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
                 )
             if preference_profile == "compact":
                 return (
-                    _section_gap_minutes(section, t[2]), day_load,
+                    preferred_day_rank, _section_gap_minutes(section, t[2]), day_load,
                     preferred_teacher_rank, availability_rank, room_rank,
                     _lab_taken_by_lecture(t[1], subject), no_gap_rank, k[0] >= 6,
                     (k[0] >= 3) if has_lab else False, _room_pref_cached(t[1]),
@@ -854,6 +864,7 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
                 )
             # Balanced deliberately retains the original ordering for older callers and requests.
             return (
+                preferred_day_rank,
                 0 if t[0].id == preferred_teacher else 1,          # same teacher as this subject's other periods
                 _assign_rank_cached(t[1]),                         # the Dean's preferred / alternative rooms first
                 _lab_taken_by_lecture(t[1], subject),              # a lecture uses a department lab only when nothing else fits,
@@ -962,14 +973,15 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
             room_rank = _rr.assign_rank(t[1], section, subject)
             availability_rank = _av.outside_preferred(t[0].id, t[2])
             day_load = section_day_load.get((section.id, k[0]), 0) + (2 if k[0] == 5 else 0)
+            preferred_day_rank = _preferred_day_rank(subject, t[2])
             if preference_profile == "honor_preferences":
-                return (teacher_rank, room_rank, availability_rank, _lab_taken_by_lecture(t[1], subject),
+                return (preferred_day_rank, teacher_rank, room_rank, availability_rank, _lab_taken_by_lecture(t[1], subject),
                         k[0] >= 6, day_load, pr, teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id)
             if preference_profile == "compact":
-                return (_section_gap_minutes(section, t[2]), day_load, teacher_rank, availability_rank,
+                return (preferred_day_rank, _section_gap_minutes(section, t[2]), day_load, teacher_rank, availability_rank,
                         room_rank, _lab_taken_by_lecture(t[1], subject), k[0] >= 6,
                         pr, teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id)
-            return (teacher_rank, room_rank, _lab_taken_by_lecture(t[1], subject), availability_rank,
+            return (preferred_day_rank, teacher_rank, room_rank, _lab_taken_by_lecture(t[1], subject), availability_rank,
                     k[0] >= 6, day_load, pr, teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id)
 
         cands.sort(key=_rk)
@@ -1215,7 +1227,7 @@ def _restore_domains(domains, pruned):
 
 def generate_schedule_two_phase(subjects_by_section, teachers, rooms, timeslots, availability_rules, max_steps=50000,
                                  existing_assignments=None, dept_building=None, teacher_caps=None,
-                                 preference_profile="balanced"):
+                                 preference_profile="balanced", preferred_days=None):
     """
     Dean Villanueva's interview: Gen Ed (minor) subjects are scheduled FIRST
     across the whole college, and major-subject schedules are then built
@@ -1260,13 +1272,13 @@ def generate_schedule_two_phase(subjects_by_section, teachers, rooms, timeslots,
     minor_assigned, minor_unresolved = generate_schedule(
         minors_by_section, teachers, rooms, timeslots, availability_rules, max_steps=max_steps,
         locked_assignments=existing_assignments, dept_building=dept_building, teacher_caps=teacher_caps,
-        preference_profile=preference_profile,
+        preference_profile=preference_profile, preferred_days=preferred_days,
     )
 
     major_assigned, major_unresolved = generate_schedule(
         majors_by_section, teachers, rooms, timeslots, availability_rules, max_steps=max_steps,
         locked_assignments=existing_assignments + minor_assigned, dept_building=dept_building, teacher_caps=teacher_caps,
-        preference_profile=preference_profile,
+        preference_profile=preference_profile, preferred_days=preferred_days,
     )
 
     phase_breakdown = {

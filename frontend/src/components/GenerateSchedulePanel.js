@@ -25,10 +25,14 @@ import { SimplifiedGuide } from "./HowToUse";
 /* Generate Schedule -- shared by the Registrar (minor / Gen Ed subjects) and the Dean (major subjects). */
 const STANDARD_YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"];
 const STANDARD_SEMESTERS = ["1st Sem", "2nd Sem"];
+const DAY_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_FULL = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
 
 const uniqueClasses = (list) => Object.values(Object.fromEntries((list || []).map((c) => [`${c.section_id}-${c.subject_id}`, c])));
 const popBtn = { background: "#003366", color: "white", border: "1px solid #003366", borderRadius: 6, padding: "5px 12px", cursor: "pointer", fontSize: 13, whiteSpace: "nowrap" };
+const dayRanges = (byDay, day) => (byDay && byDay[day]) || [];
+const jointWindowFit = (teacherRanges, roomRanges, start, end, minutes) => teacherRanges.some(([ta, tb]) => roomRanges.some(([ra, rb]) =>
+  Math.min(tb, rb, end) - Math.max(ta, ra, start) >= minutes));
 // Start / End times: every 30 minutes from 7:00 AM to 8:00 PM (the college time-slot grid), limited per row so the range always
 // holds the subject's longest class period (utils/timeWindow.js startOptions / endOptions; the server checks the same rule)
 const timeLabel = (t) => formatTime(t);
@@ -81,7 +85,8 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
      means "let the engine decide" (the Dean's saved room preference still applies). */
   const [roomList, setRoomList] = useState([]);
   const [savedRooms, setSavedRooms] = useState({});
-  const [picks, setPicks] = useState({});                 // subjectId -> { room, start, end }
+  const [savedRoomFixed, setSavedRoomFixed] = useState({});
+  const [picks, setPicks] = useState({});                 // subjectId -> { teacher, room, day preference, start, end }
   const setPick = (sid, key, value) => setPicks((p) => ({ ...p, [sid]: { ...(p[sid] || {}), [key]: value } }));
   const [timeNotice, setTimeNotice] = useState({});      // subjectId -> short note after End was reset / set automatically
   useEffect(() => { setPicks({}); setTimeNotice({}); }, [programId, yearLevel, semester]);
@@ -104,7 +109,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
   const [rowGroups, setRowGroups] = useState({});        // {sid: {key, data}}: the groups for the row's chosen Day / Start / End
   const [askOverride, setAskOverride] = useState(null);  // {sid, person, code, title}: a not-connected pick waiting for confirmation
   const [facultyFor, setFacultyFor] = useState(null);    // a skipped class: "See other available faculty"
-  const winKey = (p) => (p && (p.start || p.end || p.day) ? `${p.day || ""}|${p.start || ""}|${p.end || ""}` : "");
+  const winKey = (p) => (p && (p.start || p.end) ? `${p.start || ""}|${p.end || ""}` : "");
   useEffect(() => { setRowGroups({}); }, [profOpts]);
   useEffect(() => {
     if (!profOpts || profOpts.error) return;
@@ -113,7 +118,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
       if (!k || rowGroups[sid]?.key === k || !profRow(Number(sid))?.groups) return;
       setRowGroups((g) => ({ ...g, [sid]: { key: k, data: null } }));
       API.get("/engine/generate/professor-groups/", { params: { program_id: programId, year_level: yearLevel, semester, subject_id: sid,
-        day: p.day || "", start: p.start || "", end: p.end || "" } })
+        start: p.start || "", end: p.end || "" } })
         .then((r) => setRowGroups((g) => (g[sid]?.key === k ? { ...g, [sid]: { key: k, data: r.data } } : g)))
         .catch(() => {});
     });
@@ -139,10 +144,10 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
   /* Rooms (read-only): with a semester they carry their free hours, and with a year level the rooms Generate accepts per subject. */
   const [roomAllowed, setRoomAllowed] = useState(null);
   useEffect(() => {
-    API.get("/rooms/preview-choices/", { params: { program_id: programId || undefined, year_level: yearLevel || undefined, semester: semester || undefined } })
-      .then((res) => { setRoomList(res.data.rooms || []); setSavedRooms(res.data.saved || {}); setRoomAllowed(res.data.allowed || null); })
-      .catch(() => { setRoomList([]); setSavedRooms({}); setRoomAllowed(null); });
-  }, [programId, yearLevel, semester]);
+    API.get("/rooms/preview-choices/", { params: { program_id: programId || undefined, year_level: yearLevel || undefined, semester: semester || undefined, keep_edited: keepEdited } })
+      .then((res) => { setRoomList(res.data.rooms || []); setSavedRooms(res.data.saved || {}); setSavedRoomFixed(res.data.saved_fixed || {}); setRoomAllowed(res.data.allowed || null); })
+      .catch(() => { setRoomList([]); setSavedRooms({}); setSavedRoomFixed({}); setRoomAllowed(null); });
+  }, [programId, yearLevel, semester, keepEdited]);
   const freeText = (r) => (r.free_hours != null ? ` – ${hrs(r.free_hours)} of ${hrs(r.total_hours)} hrs free` : "");
   const [programSections, setProgramSections] = useState([]);
 
@@ -215,10 +220,11 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
     setRunning(true);
     setResult(null);
     try {
-      const room_choices = {}, time_windows = {}, teacher_choices = {};
+      const room_choices = {}, time_windows = {}, teacher_choices = {}, preferred_days = {};
       Object.entries(picks).forEach(([sid, p]) => {
         if (p.room) room_choices[sid] = Number(p.room);
-        if (p.start || p.end || p.day) time_windows[sid] = { start: p.start || "", end: p.end || "", ...(p.day ? { day: p.day } : {}) };
+        if (p.start || p.end) time_windows[sid] = { start: p.start || "", end: p.end || "" };
+        if (p.day) preferred_days[sid] = p.day;
         if (p.teacher) {
           teacher_choices[sid] = p.override
             ? { teacher: Number(p.teacher), override_qualification: true, reason: p.override.reason }   // Assign anyway (re-checked on the server)
@@ -227,7 +233,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
       });
       const res = await API.post("/engine/generate-schedule/", {
         program_id: programId, year_level: yearLevel, semester, merge_minors: mergeMinors, room_choices, time_windows, keep_edited: keepEdited, only_missing: onlyMissing === true, teacher_choices,
-        preference_profile: preferenceProfile,
+        preference_profile: preferenceProfile, preferred_days,
       }, { timeout: 180000 });   // generation can take a while over a remote database
       setResult(res.data);
       notifyToast("Schedule generation finished.", uniqueClasses(res.data.conflicts).length ? "warning" : "success");
@@ -340,8 +346,8 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
               </p>
             ) : (
               <div style={{ maxHeight: "min(460px, 60vh)", overflow: "auto" }}>
-                <table style={{ margin: 0, boxShadow: "none", border: "none", borderRadius: 0, width: "100%", minWidth: isRegistrar || isDean ? 1424 : 1204, tableLayout: "fixed" }}>
-                  <thead><tr><th style={{ width: 110 }}>Code</th><th style={{ width: isRegistrar ? 200 : 180 }}>Subject</th><th style={{ width: 118 }}>Needs</th><th style={{ width: 230 }}>Professor</th><th style={{ width: 310 }}>Room</th><th style={{ width: 128 }}>Start Time</th><th style={{ width: 128 }}>End Time</th>{(isRegistrar || isDean) && <th style={{ width: 190 }}>Shared Class / Programs</th>}</tr></thead>
+                <table style={{ margin: 0, boxShadow: "none", border: "none", borderRadius: 0, width: "100%", minWidth: isRegistrar || isDean ? 1544 : 1324, tableLayout: "fixed" }}>
+                  <thead><tr><th style={{ width: 110 }}>Code</th><th style={{ width: isRegistrar ? 200 : 180 }}>Subject</th><th style={{ width: 118 }}>Needs</th><th style={{ width: 230 }}>Professor</th><th style={{ width: 310 }}>Room</th><th style={{ width: 118 }}>Day</th><th style={{ width: 128 }}>Start Time</th><th style={{ width: 128 }}>End Time</th>{(isRegistrar || isDean) && <th style={{ width: 190 }}>Shared Class / Programs</th>}</tr></thead>
                   <tbody>
                     {shown.map((s) => {
                       const p = picks[s.id] || {};
@@ -350,7 +356,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                       // Computer Studies major subjects: only the department's own laboratories (Comp Lab C / D), never an ordinary lecture room
                       // the server's list of rooms Generate accepts for this subject (same check as Generate); the older filter below only if it is missing
                       const allowedIds = roomAllowed && roomAllowed[s.id] ? new Set(roomAllowed[s.id].map(String)) : null;
-                      const roomsShown = allowedIds ? roomList.filter((r) => allowedIds.has(String(r.id)))
+                      const roomsForSubject = allowedIds ? roomList.filter((r) => allowedIds.has(String(r.id)))
                         : ((!isRegistrar && /comput/i.test(dept || "")) ? rooms.filter((r) => r.room_type === "lab" && !!r.department) : rooms);
                       const nSec = programSections.filter((x) => x.year_level === yearLevel && x.semester === semester).length;
                       const perWeek = (Number(s.lec_units) || 0) + (Number(s.lab_units) || 0) * 3;
@@ -358,15 +364,71 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                       const room = p.room !== undefined ? p.room : (savedRooms[s.id] || "");
                       const sel = { fontSize: 12, padding: "3px 4px", width: "100%", maxWidth: "100%", boxSizing: "border-box" };
                       const timeProblem = timeWindowProblem(s, p.start, p.end);
-                      // the chosen professor's free time (availability minus their classes): times outside it are marked, still selectable
-                      const prof = p.teacher ? profOpts?.teachers?.[p.teacher] : null;
                       const need = needMinutes(s);
-                      const outside = (a, b) => (prof && prof.submitted ? !professorFits(prof.free, need, a, b) : false);
-                      const mark = (bad) => (bad ? " (outside professor's time)" : "");
+                      const prof = p.teacher ? profOpts?.teachers?.[p.teacher] : null;
+                      const outside = (a, b) => (prof && prof.submitted ? !professorFits(prof.free, need, a, b, p.day || "") : false);
+                      const teacherCandidates = p.teacher
+                        ? [prof].filter(Boolean)
+                        : (profRow(s.id)?.qualified || []).map((id) => profOpts?.teachers?.[id]).filter(Boolean);
+                      const fixedRoom = !p.room && savedRoomFixed[s.id] ? String(savedRooms[s.id] || "") : "";
+                      const feasibleCache = new Map();
+                      const feasibleDays = (startValue = p.start, endValue = p.end, onlyRoomId = "") => {
+                        const cacheKey = `${startValue || ""}|${endValue || ""}|${onlyRoomId || ""}`;
+                        if (feasibleCache.has(cacheKey)) return feasibleCache.get(cacheKey);
+                        const start = startValue ? toMin(startValue) : DAY_START;
+                        const end = endValue ? toMin(endValue) : DAY_END;
+                        const roomsToCheck = onlyRoomId
+                          ? roomsForSubject.filter((r) => String(r.id) === String(onlyRoomId))
+                          : (p.room ? roomsForSubject.filter((r) => String(r.id) === String(p.room))
+                            : fixedRoom ? roomsForSubject.filter((r) => String(r.id) === fixedRoom) : roomsForSubject);
+                        if (profOpts === null || !roomList.length) return null;
+                        const teachersToCheck = teacherCandidates.length ? teacherCandidates : [null];
+                        const days = DAY_ORDER.filter((day) => teachersToCheck.some((teacher) => roomsToCheck.some((candidateRoom) => {
+                          const teacherRanges = teacher ? dayRanges(teacher.free, day) : [[DAY_START, DAY_END]];
+                          const roomRanges = candidateRoom.free_by_day
+                            ? dayRanges(candidateRoom.free_by_day, day) : [[DAY_START, DAY_END]];
+                          return jointWindowFit(teacherRanges, roomRanges, start, end, need);
+                        })));
+                        feasibleCache.set(cacheKey, days);
+                        return days;
+                      };
+                      const placementDays = feasibleDays();
+                      const dayStatus = (day, days = placementDays) => {
+                        if (days === null) return "checking";
+                        if (days.includes(day)) return "fits";
+                        if (days.length) return "another day";
+                        return "no current fit";
+                      };
+                      const optionFitNote = (days) => {
+                        if (days === null) return "";
+                        if (p.day && days.includes(p.day)) return " · fits preferred day";
+                        if (days.length) return ` · fits ${DAY_FULL[days[0]]}`;
+                        return " · no current teacher/room match";
+                      };
+                      const roomFit = (candidateRoom) => {
+                        const days = feasibleDays(p.start, p.end, candidateRoom.id);
+                        return { days, status: dayStatus(p.day || "", days) };
+                      };
+                      const roomsShown = [...roomsForSubject].sort((a, b) => {
+                        const av = roomFit(a), bv = roomFit(b);
+                        const rank = (x) => x.days === null ? 1 : (p.day && x.days.includes(p.day) ? 0 : x.days.length ? 1 : 2);
+                        return rank(av) - rank(bv)
+                          || (Number(b.free_hours) || 0) - (Number(a.free_hours) || 0)
+                          || Number(String(b.id) === String(savedRooms[s.id])) - Number(String(a.id) === String(savedRooms[s.id]))
+                          || String(a.name).localeCompare(String(b.name));
+                      });
+                      const roomSuffix = (candidateRoom) => {
+                        const free = freeText(candidateRoom);
+                        const fit = roomFit(candidateRoom);
+                        const note = fit.days === null ? "" : (fit.days.length
+                          ? ` · fits ${DAY_FULL[fit.days[0]]}`
+                          : " · no current matching slot");
+                        return `${free}${note}`;
+                      };
                       const starts = startOptions(s, p.end), ends = endOptions(s, p.start);
-                      const showHint = !timeProblem && (p.start || p.end || prof);
+                      const showHint = !timeProblem && (p.start || p.end || p.day || prof);
                       return (
-                        <ErrorBoundary key={s.id} row colSpan={7} what={`the row for ${s.code}`}>
+                        <ErrorBoundary key={s.id} row colSpan={8} what={`the row for ${s.code}`}>
                         <React.Fragment>
                         <tr style={timeProblem ? { background: "#fff5f5" } : undefined}>
                           <td style={{ verticalAlign: "middle", overflowWrap: "anywhere", wordBreak: "break-word", fontSize: s.code.length > 9 ? 12.5 : undefined }}>{s.code}</td><td style={{ verticalAlign: "middle" }}>{s.title}</td>
@@ -396,12 +458,13 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                                       options={(() => {
                                         // The Professor list for this program / year / semester is loaded AFTER the table first renders
                                         // (and again whenever the scope changes): until this row's entry is there, there is nothing to rank.
-                                        if (groups) return groupOptions(groups);            // the server's three groups
+                                        if (groups) return groupOptions(groups, { currentId: p.teacher, preferredDay: p.day,
+                                          teachers: profOpts?.teachers || {}, start: p.start, end: p.end, needMinutes: need });
                                         if (!pr || opts.length === 0) return [];
                                         // advice only: qualified teachers who fit this row (limit + free time inside the chosen range) first
                                         const range = (p.start || p.end) ? [p.start ? toMin(p.start) : 0, p.end ? toMin(p.end) : 24 * 60] : null;
                                         const other = (tid) => chosenHours(tid) - (String(p.teacher || "") === String(tid) ? pr.total_hours : 0);
-                                        const { suggested, others, missing } = rankProfessors(opts, pr, range, other);
+                                        const { suggested, others, missing } = rankProfessors(opts, pr, range, other, p.day || "");
                                         if (missing) return [];
                                         const find = (t) => `${t.full_name || ""} ${t.school_id || ""} ${t.username || ""}`;
                                         return [
@@ -442,28 +505,31 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                             );
                           })()}
                           <td>
-                            <RoomSelect rooms={roomsShown} suffix={freeText} groupBy={(r) => (r.room_type === "lab" ? "Computer laboratories" : "Lecture rooms")} value={room} onChange={(v) => setPick(s.id, "room", v)} ariaLabel={`Room for ${s.code}`} width="100%" style={{ fontSize: 12, padding: "3px 6px" }} />
+                            <RoomSelect rooms={roomsShown} suffix={roomSuffix} groupBy={(r) => (r.room_type === "lab" ? "Computer laboratories" : "Lecture rooms")} value={room} onChange={(v) => setPick(s.id, "room", v)} ariaLabel={`Room for ${s.code}`} width="100%" style={{ fontSize: 12, padding: "3px 6px" }} />
+                          </td>
+                          <td>
+                            <CustomSelect portalMenu style={sel} value={p.day || ""} onChange={(e) => setPick(s.id, "day", e.target.value)} aria-label={`Preferred day for ${s.code}`}>
+                              <option value="">Any day</option>
+                              {DAY_ORDER.map((day) => {
+                                const status = dayStatus(day);
+                                const suffix = status === "checking" ? " · checking" : status === "fits" ? " · fits current choices"
+                                  : status === "another day" ? " · fallback may be needed" : " · no current fit";
+                                return <option key={day} value={day}>{DAY_FULL[day]}{suffix}</option>;
+                              })}
+                            </CustomSelect>
                           </td>
                           <td>
                             <CustomSelect portalMenu style={sel} value={p.start || ""} onChange={(e) => setTimes(s, "start", e.target.value)} aria-label={`Start time for ${s.code}`}>
                               <option value="">Any time</option>
                               {(p.start && !starts.includes(p.start) ? [p.start, ...starts] : starts).map((t) => (
-                                <option key={t} value={t}>{timeLabel(t)}{mark(outside(toMin(t), p.end ? toMin(p.end) : DAY_END))}</option>))}
+                                <option key={t} value={t}>{timeLabel(t)}{optionFitNote(feasibleDays(t, p.end))}</option>))}
                             </CustomSelect>
-                            {p.day && (
-                              <div style={{ marginTop: 4, fontSize: 12, color: "#1e3a8a", display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}
-                                title="Set from the Faculty time window: Generate places this subject on this day only">
-                                Day: <strong>{DAY_FULL[p.day] || p.day}</strong>
-                                <button type="button" aria-label={`Clear the day for ${s.code}`} onClick={() => setPick(s.id, "day", "")}
-                                  style={{ background: "white", color: "#374151", border: "1px solid #d1d5db", borderRadius: 4, padding: "0 6px", fontSize: 12, cursor: "pointer", lineHeight: "18px" }}>Clear</button>
-                              </div>
-                            )}
                           </td>
                           <td>
                             <CustomSelect portalMenu style={sel} value={p.end || ""} onChange={(e) => setTimes(s, "end", e.target.value)} aria-label={`End time for ${s.code}`}>
                               <option value="">Any time</option>
                               {(p.end && !ends.includes(p.end) ? [...ends, p.end] : ends).map((t) => (
-                                <option key={t} value={t}>{timeLabel(t)}{mark(outside(p.start ? toMin(p.start) : DAY_START, toMin(t)))}</option>))}
+                                <option key={t} value={t}>{timeLabel(t)}{optionFitNote(feasibleDays(p.start, t))}</option>))}
                             </CustomSelect>
                           </td>
                           {(isRegistrar || isDean) && (
@@ -476,18 +542,23 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                         </tr>
                         {showHint && (
                           <tr>
-                            <td colSpan={7} style={{ paddingTop: 0, fontSize: 12, color: "#4b5563", lineHeight: 1.4 }} aria-label={`Time hint for ${s.code}`}>
+                            <td colSpan={8} style={{ paddingTop: 0, fontSize: 12, color: "#4b5563", lineHeight: 1.4 }} aria-label={`Time hint for ${s.code}`}>
                               {s.code}: {needHint(s, p.start)}.
                               {timeNotice[s.id] ? <span style={{ color: "#92400e" }}> {timeNotice[s.id]}</span> : null}
+                              {p.day && placementDays !== null && (placementDays.includes(p.day)
+                                ? <span> The selected day has a matching teacher and room time.</span>
+                                : placementDays.length
+                                  ? <span style={{ color: "#92400e" }}> The selected day has no matching time; Generate may use {placementDays.map((d) => DAY_FULL[d]).join(", ")} instead.</span>
+                                  : <span style={{ color: "#b91c1c" }}> No matching teacher and room time was found in the current choices; Generate will still check the full schedule.</span>)}
                               {prof && (prof.submitted
-                                ? <> {prof.label} free {profFreeText(prof.free) || "at no time this week"}{(p.start || p.end) && outside(p.start ? toMin(p.start) : DAY_START, p.end ? toMin(p.end) : DAY_END) ? " (none of it fits this range: Generate will skip it with the reason)" : ""}.</>
+                                ? <> {prof.label} free {profFreeText(prof.free) || "at no time this week"}{(p.start || p.end) && outside(p.start ? toMin(p.start) : DAY_START, p.end ? toMin(p.end) : DAY_END) ? " (not available in this window on the selected day; another day may work)" : ""}.</>
                                 : <> {prof.label} has not submitted availability (free whenever not teaching).</>)}
                             </td>
                           </tr>
                         )}
                         {timeProblem && (
                           <tr style={{ background: "#fff5f5" }}>
-                            <td colSpan={7} role="alert" style={{ paddingTop: 0, fontSize: 12, color: "#b91c1c" }}>
+                            <td colSpan={8} role="alert" style={{ paddingTop: 0, fontSize: 12, color: "#b91c1c" }}>
                               {s.code}: {timeProblem} Choose a longer range, or set Start / End to "Any time".
                             </td>
                           </tr>
@@ -534,6 +605,11 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                     {({ balanced: "Balanced", honor_preferences: "Honor preferences", compact: "Compact" })[result.generation_metrics.preference_profile] || "Balanced"} profile · {result.generation_metrics.elapsed_seconds}s · {result.generation_metrics.placed_periods} periods placed · {result.generation_metrics.unresolved_classes} classes unresolved
                   </div>
                 )}
+                {(result.day_preference_notes || []).map((note, index) => (
+                  <div key={`${note.subject}-${note.section}-${index}`} style={{ marginTop: 4, color: "#92400e", fontSize: 12 }}>
+                    {note.subject} ({note.section}) was scheduled on {note.scheduled_days.map((day) => DAY_FULL[day] || day).join(", ")} because no matching placement fit on the preferred {DAY_FULL[note.preferred_day] || note.preferred_day}.
+                  </div>
+                ))}
                 {need > 0 && (
                   <div><strong>{need}</strong> class{need === 1 ? " was" : "es were"} skipped: {need === 1 ? "it" : "they"} could not be placed without breaking a rule.{" "}
                     <button type="button" onClick={() => setSkipped(uniqueClasses(result.conflicts))}
@@ -614,11 +690,11 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
         <FacultyTimePopover teachers={timeFor.teachers} initialId={timeFor.initialId} subjectCode={timeFor.code} semester={semester}
           programId={programId} yearLevel={yearLevel} onClose={() => setTimeFor(null)} needMinutes={timeFor.need}
           onAssign={(tid, day, start, end) => {
-            // the Dean's manual assignment from the Faculty time window: Professor + Day + Start / End of this subject's row.
-            // Nothing is saved here; Generate places it there (or skips it with the reason) and checks every rule again.
+            // The Faculty time window fills the professor, preferred day, and time window on this subject's row.
+            // Nothing is saved here; Generate tries the preferred day first and checks every hard rule again.
             setProfessor(timeFor.sid, String(tid));
             setPicks((pk) => ({ ...pk, [timeFor.sid]: { ...(pk[timeFor.sid] || {}), teacher: String(tid), day, start, end } }));
-            setTimeNotice((n) => ({ ...n, [timeFor.sid]: "Professor, day and time set from the Faculty time window." }));
+            setTimeNotice((n) => ({ ...n, [timeFor.sid]: "Professor, preferred day and time window set from the Faculty time window." }));
             setTimeFor(null);
           }} />
       )}
