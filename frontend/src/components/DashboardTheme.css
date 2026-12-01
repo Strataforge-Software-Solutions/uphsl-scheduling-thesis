@@ -5780,6 +5780,20 @@ html[data-theme="dark"] .higher-ed-section-table-wrap {
 .conflict-results-panel {
   min-height: 64px;
 }
+.conflict-check-loading {
+  display: grid;
+  min-height: 118px;
+  place-items: center;
+}
+.conflict-check-loading .schedule-loading-card {
+  min-width: 0;
+  gap: 8px;
+}
+.conflict-check-loading .schedule-loading-spinner {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 0;
+}
 .conflict-results-panel .conflict-empty-state {
   border-radius: 10px !important;
   padding: 13px 15px !important;

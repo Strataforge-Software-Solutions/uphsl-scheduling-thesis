@@ -149,7 +149,15 @@ export default function ConflictChecker() {
       <section className="coverage-panel conflict-results-panel">
       {error && <p style={{ color: "#b91c1c", fontSize: 13 }}>{error}</p>}
       {note && <p style={{ color: "#166534", fontSize: 13 }}>{note}</p>}
-      {report ? <ConflictList report={report} emptyText="No conflicts: no teacher, room or student group is double-booked." onResolve={(c) => setFixing([c])} busy={busy} /> : <p>Checking…</p>}
+      {report ? <ConflictList report={report} emptyText="No conflicts: no teacher, room or student group is double-booked." onResolve={(c) => setFixing([c])} busy={busy} /> : (
+        <div className="conflict-check-loading" role="status" aria-live="polite">
+          <div className="schedule-loading-card">
+            <span className="schedule-loading-spinner" aria-hidden="true" />
+            <strong>Checking schedule conflicts</strong>
+            <span>Reviewing teacher, room, and student schedules…</span>
+          </div>
+        </div>
+      )}
       </section>
       {fixing && (
         <ScheduleProblemsModal clashes={fixing} unplaced={[]} onFixed={afterFix} onClose={() => { setFixing(null); run(); }} />
