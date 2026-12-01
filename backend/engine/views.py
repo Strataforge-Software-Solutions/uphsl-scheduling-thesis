@@ -1694,7 +1694,7 @@ def apply_coverage_suggestion_view(request):
 @permission_classes([permissions.IsAuthenticated])
 def export_schedule_pdf(request):
     """
-    GET /api/engine/export-pdf/?program_id=&year_level=&semester=&department=&status=
+    GET /api/engine/export-pdf/?program_id=&section_id=&year_level=&semester=&department=&status=
     Returns a downloadable PDF matching UPHSL's own printed schedule format.
     """
     from .pdf_export import build_schedule_pdf
@@ -1707,6 +1707,7 @@ def export_schedule_pdf(request):
                         status=status.HTTP_403_FORBIDDEN)
 
     program_id = request.query_params.get("program_id")
+    section_id = request.query_params.get("section_id")
     year_level = request.query_params.get("year_level")
     semester = request.query_params.get("semester")
     department = request.query_params.get("department")
@@ -1724,6 +1725,8 @@ def export_schedule_pdf(request):
         qs = qs.filter(subject__classification=classification)
     if program_id:
         qs = qs.filter(section__program_id=program_id)
+    if section_id:
+        qs = qs.filter(section_id=section_id)
     if year_level:
         qs = qs.filter(section__year_level=year_level)
     if semester:

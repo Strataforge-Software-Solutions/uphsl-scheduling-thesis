@@ -4,7 +4,7 @@ import usePopupPresence from "./usePopupPresence";
 
 export function SimplifiedGuide({
   steps,
-  title = "How to use this tab (Simplified)",
+  title = "How to use this tab",
 }) {
   return (
     <section className="coverage-panel coverage-howto-panel page-simplified-guide">
@@ -58,7 +58,7 @@ export default function HowToUse({ role, tab }) {
         <span className="howto-info-icon" aria-hidden="true">
           i
         </span>
-        <span className="howto-title">How to use this tab (Simplified)</span>
+        <span className="howto-title">How to use this tab</span>
         <span className="howto-toggle-action">{open ? "Hide" : "Show"}</span>
       </button>
       {contentPresent && (

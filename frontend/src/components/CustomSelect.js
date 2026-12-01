@@ -14,7 +14,7 @@ function textOf(node) {
 export default function CustomSelect({
   children, value, defaultValue, onChange, style, className = "", disabled = false,
   name, id, title, required, "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy,
-  onBlur, onFocus, portalMenu = false, ...rest
+  onBlur, onFocus, portalMenu = false, menuMaxWidth = 380, menuMaxHeight = 280, ...rest
 }) {
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -64,11 +64,11 @@ export default function CustomSelect({
       if (!rect) return;
       const vw = window.innerWidth || 1024;
       const vh = window.innerHeight || 768;
-      const width = Math.min(Math.max(rect.width, 170), vw - 16);
+      const width = Math.min(Math.max(rect.width, 170), menuMaxWidth, vw - 16);
       const below = vh - rect.bottom - 12;
       const above = rect.top - 12;
       const openAbove = below < 160 && above > below;
-      const maxHeight = Math.max(120, Math.min(280, openAbove ? above : below));
+      const maxHeight = Math.max(120, Math.min(menuMaxHeight, openAbove ? above : below));
       setMenuPosition({
         left: Math.max(8, Math.min(rect.left, vw - width - 8)),
         width,
@@ -83,7 +83,7 @@ export default function CustomSelect({
       window.removeEventListener("resize", placeMenu);
       window.removeEventListener("scroll", placeMenu, true);
     };
-  }, [open, portalMenu]);
+  }, [open, portalMenu, menuMaxHeight]);
   useEffect(() => () => clearTimeout(typeaheadTimerRef.current), []);
 
   const openAt = (index = selectedIndex) => {

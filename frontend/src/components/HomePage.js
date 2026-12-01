@@ -339,7 +339,14 @@ export default function HomePage({
             >
               {tasks.map((t, i) => (
                 <li key={i} className={`home-task-row${t.tone === "bad" ? " is-urgent" : ""}`}>
-                  <span className="home-task-indicator" aria-hidden="true">{t.tone === "bad" ? "!" : "•"}</span>
+                  <span className="home-task-indicator" aria-hidden="true">
+                    {t.tone === "bad" ? "!" : (
+                      <svg className="home-task-pending-icon" viewBox="0 0 20 20">
+                        <circle cx="10" cy="10" r="7" />
+                        <path d="M10 6v4l2.5 1.5" />
+                      </svg>
+                    )}
+                  </span>
                   <span className={`home-task-text${t.tone === "bad" ? " is-bad" : ""}`}>{t.text}</span>
                   {t.tab && <button className="home-task-open" type="button" onClick={() => onNavigate(t.tab)}>{taskActionLabel(t)}<span aria-hidden="true">→</span></button>}
                 </li>

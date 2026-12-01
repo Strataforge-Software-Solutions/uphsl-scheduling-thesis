@@ -7,6 +7,24 @@ class SectionSerializer(serializers.ModelSerializer):
         model = Section
         fields = ["id", "name", "program", "year_level", "semester", "student_count"]
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        program = attrs.get("program", getattr(self.instance, "program", None))
+        year_level = str(attrs.get("year_level", getattr(self.instance, "year_level", ""))).strip()
+        semester = str(attrs.get("semester", getattr(self.instance, "semester", ""))).strip()
+        name = str(attrs.get("name", getattr(self.instance, "name", ""))).strip()
+        if not name or not year_level or not semester or program is None:
+            raise serializers.ValidationError("Program, section name, year level, and semester are required.")
+        duplicates = Section.objects.filter(
+            program=program, year_level__iexact=year_level, semester__iexact=semester, name__iexact=name,
+        )
+        if self.instance is not None:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError({"name": "This section name already exists for the program, year, and semester."})
+        attrs.update({"name": name, "year_level": year_level, "semester": semester})
+        return attrs
+
 
 class StudentSerializer(serializers.ModelSerializer):
     section_name = serializers.CharField(source="section.name", read_only=True)

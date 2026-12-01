@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import usePopupPresence from "./usePopupPresence";
 
 /* The Room dropdown used by every scheduling screen (Dean, Registrar, SHS / JHS Principal).
@@ -37,12 +38,9 @@ export default function RoomSelect({
 
   useEffect(() => {
     if (!open) return undefined;
-    // My settings > Text size zooms the work area; positions from the screen are divided by that zoom
-    const zoomed = btn.current.closest(".app-shell, .settings-page");
-    const z = (zoomed && parseFloat(window.getComputedStyle(zoomed).zoom)) || 1;
     const b = btn.current.getBoundingClientRect();
-    const r = { left: b.left / z, top: b.top / z, bottom: b.bottom / z, width: b.width / z };
-    const vw = window.innerWidth / z, vh = window.innerHeight / z;
+    const r = { left: b.left, top: b.top, bottom: b.bottom, width: b.width };
+    const vw = window.innerWidth, vh = window.innerHeight;
     const below = vh - r.bottom;
     const w = Math.min(Math.max(r.width, 260), vw - 16);          // the list stays on screen on a narrow window
     setPos({ left: Math.max(8, Math.min(r.left, vw - w - 8)), top: below > 280 ? r.bottom + 2 : undefined, bottom: below > 280 ? undefined : vh - r.top + 2, width: w });
@@ -74,8 +72,7 @@ export default function RoomSelect({
           borderRadius: 6, padding: "6px 8px", fontSize: 13, cursor: "pointer", boxSizing: "border-box", color: "#111827", fontWeight: 400, ...style }}>
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{text}</span><span aria-hidden="true" style={{ color: "#6b7280", fontSize: 10 }}>▼</span>
       </button>
-      {menuPresent && pos && (
-        <div ref={panel} role="listbox" className={`room-select-menu popup-slide${menuClosing ? " is-closing" : ""}`} aria-hidden={menuClosing} inert={menuClosing ? "" : undefined} style={{ position: "fixed", zIndex: 3000, left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, background: "white", border: "1px solid #d1d5db",
+      {menuPresent && pos && createPortal(<div ref={panel} role="listbox" className={`room-select-menu popup-slide${menuClosing ? " is-closing" : ""}`} aria-hidden={menuClosing} inert={menuClosing ? "" : undefined} style={{ position: "fixed", zIndex: 3000, left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, background: "white", border: "1px solid #d1d5db",
           borderRadius: 6, boxShadow: "var(--shadow-pop)" }}>
           <div style={{ padding: 8, borderBottom: "1px solid #f3f4f6" }}>
             <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search room name, building or number…" aria-label="Search rooms"
@@ -101,8 +98,7 @@ export default function RoomSelect({
             ))}
             {shown.length === 0 && <div style={{ padding: "10px", fontSize: 13, color: "#6b7280" }}>No room matches “{q}”.</div>}
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </>
   );
 }

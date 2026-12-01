@@ -198,6 +198,9 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
 
   const scopeSubjects = (allSubjects || []).filter((s) => String(s.program) === String(programId) && s.year_level === yearLevel
     && s.semester === semester && s.classification === kindWord);
+  const activeSections = programSections
+    .filter((section) => section.year_level === yearLevel && section.semester === semester)
+    .sort((a, b) => a.name.localeCompare(b.name));
   const badRows = scopeSubjects.filter((s) => timeWindowProblem(s, picks[s.id]?.start, picks[s.id]?.end)).map((s) => s.code).sort();
   const generateHint = !programId
     ? "Choose a program to load its available year levels and semesters."
@@ -268,7 +271,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
           : `You generate the ${progName()} subjects. They are placed around the Registrar's Gen Ed subjects in the same weekly schedule. You can edit, remove and approve ${progName()} subjects only; the Gen Ed subjects are view-only.`}
       </p>
       </section>
-      <SimplifiedGuide steps={["Choose the program, year level, and semester.", "Review the subjects, room, and faculty settings.", "Generate, then review any conflicts or classes that need attention."]} />
+      <SimplifiedGuide steps={["Choose the program, year level, and semester.", "Confirm which sections will receive separate schedules.", "Generate, then review each section and resolve any conflicts."]} />
       </div>
       <section className="coverage-panel generate-controls-panel">
       <div className="generate-schedule-controls">
@@ -290,6 +293,14 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
           style={{ color: "white" }} title={badRows.length ? `Fix the Start / End Time of ${badRows.join(", ")} first.` : undefined}>{running ? "Generating…" : "Generate schedule"}</button>
       </div>
       <p className="generate-control-hint" role="status" aria-live="polite">{running ? "Generating and checking the schedule…" : generateHint}</p>
+      {programId && yearLevel && semester && (
+        <div className="generate-section-scope" role="status">
+          <strong>{activeSections.length} section{activeSections.length === 1 ? "" : "s"} will receive separate schedules</strong>
+          {activeSections.length > 0 && <span>{activeSections.map((section) => section.name).join(" · ")}</span>}
+          {activeSections.length === 0 && <span>Add sections in Curriculum before generating.</span>}
+          {activeSections.length > 0 && <span>To change one section’s teacher, room, or time, filter by section in Schedules and edit that class.</span>}
+        </div>
+      )}
       </section>
 
       {!loadingCombos && programId && combos.length === 0 && (
@@ -328,7 +339,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
               </p>
             ) : (
               <div style={{ maxHeight: "min(460px, 60vh)", overflow: "auto" }}>
-                <table style={{ margin: 0, boxShadow: "none", border: "none", borderRadius: 0, width: "100%", minWidth: isRegistrar || isDean ? 1424 : 1204, tableLayout: "fixed" }}>
+                <table className="generate-subjects-table" style={{ margin: 0, boxShadow: "none", border: "none", borderRadius: 0, width: "100%", minWidth: isRegistrar || isDean ? 1424 : 1204, tableLayout: "fixed" }}>
                   <thead><tr><th style={{ width: 110 }}>Code</th><th style={{ width: isRegistrar ? 200 : 180 }}>Subject</th><th style={{ width: 118 }}>Needs</th><th style={{ width: 230 }}>Professor</th><th style={{ width: 310 }}>Room</th><th style={{ width: 128 }}>Start Time</th><th style={{ width: 128 }}>End Time</th>{(isRegistrar || isDean) && <th style={{ width: 190 }}>Shared Class / Programs</th>}</tr></thead>
                   <tbody>
                     {shown.map((s) => {
@@ -370,7 +381,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                             const over = chosen && chosen.max_hours > 0 && total > chosen.max_hours + 1e-9;
                             const partner = pr?.partner_id ? (profOpts.subjects.find((x) => x.subject_id === pr.partner_id) || {}).code : "";
                             return (
-                              <td style={{ verticalAlign: "top" }}>
+                              <td>
                                 <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                                   <div style={{ flex: 1, minWidth: 0 }}>
                                     <TeacherPicker compact ariaLabel={`Professor for ${s.code}`} value={p.teacher || ""}
@@ -433,7 +444,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                             <RoomSelect rooms={roomsShown} suffix={freeText} groupBy={(r) => (r.room_type === "lab" ? "Computer laboratories" : "Lecture rooms")} value={room} onChange={(v) => setPick(s.id, "room", v)} ariaLabel={`Room for ${s.code}`} width="100%" style={{ fontSize: 12, padding: "3px 6px" }} />
                           </td>
                           <td>
-                            <CustomSelect portalMenu style={sel} value={p.start || ""} onChange={(e) => setTimes(s, "start", e.target.value)} aria-label={`Start time for ${s.code}`}>
+                            <CustomSelect portalMenu menuMaxWidth={220} menuMaxHeight={130} style={sel} value={p.start || ""} onChange={(e) => setTimes(s, "start", e.target.value)} aria-label={`Start time for ${s.code}`}>
                               <option value="">Any time</option>
                               {(p.start && !starts.includes(p.start) ? [p.start, ...starts] : starts).map((t) => (
                                 <option key={t} value={t}>{timeLabel(t)}{mark(outside(toMin(t), p.end ? toMin(p.end) : DAY_END))}</option>))}
@@ -448,7 +459,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
                             )}
                           </td>
                           <td>
-                            <CustomSelect portalMenu style={sel} value={p.end || ""} onChange={(e) => setTimes(s, "end", e.target.value)} aria-label={`End time for ${s.code}`}>
+                            <CustomSelect portalMenu menuMaxWidth={220} menuMaxHeight={130} style={sel} value={p.end || ""} onChange={(e) => setTimes(s, "end", e.target.value)} aria-label={`End time for ${s.code}`}>
                               <option value="">Any time</option>
                               {(p.end && !ends.includes(p.end) ? [...ends, p.end] : ends).map((t) => (
                                 <option key={t} value={t}>{timeLabel(t)}{mark(outside(p.start ? toMin(p.start) : DAY_START, toMin(t)))}</option>))}
