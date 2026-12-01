@@ -178,7 +178,9 @@ AVAIL_H = PAGE[1] - 2 * MARGIN - 2 * FRAME_PAD
 # (body font pt, vertical row padding pt): the padding shrinks first, the text never goes under 8 pt
 FIT_STEPS = ((9, 7), (9, 5), (9, 3.5), (8.5, 3), (8.5, 2.2), (8, 2), (8, 1.5))
 TAIL_ROWS = 3                                   # rows kept with the signatory if a page cannot be fitted
-PDF_COLUMN_FRACTIONS = (0.12, 0.13, 0.14, 0.12, 0.23, 0.08, 0.18)
+# Section, subject code, subject name, day & time, room, teacher. The removed
+# Description column's width is redistributed proportionally across these columns.
+PDF_COLUMN_FRACTIONS = (0.13636, 0.14773, 0.15909, 0.26136, 0.09091, 0.20455)
 
 
 def _group_tables(schedules):
@@ -206,10 +208,9 @@ def _col_widths():
 
 def _rows(grouped, font, header_style, cell_style, note_style):
     header = [Paragraph(h, header_style) for h in (
-        "Section", "Subject Code", "Subject Name", "Description", "Day &amp; Time", "Room", "Teacher's Name",
+        "Section", "Subject Code", "Subject Name", "Day &amp; Time", "Room", "Teacher's Name",
     )]
     first = {}
-    placeholder_style = ParagraphStyle("CellPlaceholder", parent=cell_style, fontName="Vera")
     for g in grouped:                     # already in week order, so the first one seen is the earliest meeting
         first.setdefault((g["section_id"], g["code"]), g)
     body = []
@@ -225,7 +226,6 @@ def _rows(grouped, font, header_style, cell_style, note_style):
             Paragraph(escape(g["section"]), cell_style),
             Paragraph(escape(g["code"] or ""), cell_style),
             Paragraph(escape(g["subject"]), cell_style),
-            Paragraph("—", placeholder_style),
             day_time,
             Paragraph(escape(g["room"]), cell_style),
             Paragraph(escape(g["teacher"]), cell_style),

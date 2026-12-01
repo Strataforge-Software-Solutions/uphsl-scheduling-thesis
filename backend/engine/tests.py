@@ -3751,16 +3751,16 @@ class SchedulePdfLayoutTests(Base):
         self.assertTrue(re.search(r"(Mon|Tue|Wed|Thu|Fri)\s+10:00AM-12:00PM", text), text[:400])
         self.assertEqual(re.findall(r"\b(Mon|Tue|Wed|Thu|Fri|Sat)\b", text), ["Mon"] * 3 + ["Tue"] * 3)
 
-    def test_6_requested_column_order_description_and_blank_placeholder(self):
+    def test_6_description_column_is_removed_and_remaining_columns_are_ordered(self):
         import re
         prog = self.make(["1st Year"], 3)
         info = self.pdf(prog, "1st Year")
         text = re.sub(r"\s+", " ", info["text"][0])
         compact = re.sub(r"\s+", "", text)
-        labels = ["Section", "Subject Code", "Subject Name", "Description", "Day & Time", "Room", "Teacher's Name"]
+        labels = ["Section", "Subject Code", "Subject Name", "Day & Time", "Room", "Teacher's Name"]
         positions = [compact.index(re.sub(r"\s+", "", label)) for label in labels]
         self.assertEqual(positions, sorted(positions), text[:700])
-        self.assertIn("—", text)
+        self.assertNotIn("Description", text)
         self.assertTrue(info["a4_portrait"])
 
     def test_7_table_header_repeats_when_schedule_overflows(self):
