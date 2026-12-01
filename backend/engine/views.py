@@ -800,6 +800,12 @@ def generate_schedule_view(request):
     year_level = request.data.get("year_level")
     semester = request.data.get("semester")
     school_year = request.data.get("school_year", "")
+    preference_profile = request.data.get("preference_profile", "balanced")
+    if not isinstance(preference_profile, str) or preference_profile not in {"balanced", "honor_preferences", "compact"}:
+        return Response(
+            {"detail": "preference_profile must be balanced, honor_preferences, or compact."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     if not all([program_id, year_level, semester]):
         return Response(
@@ -1031,6 +1037,7 @@ def generate_schedule_view(request):
                 existing_assignments=existing_assignments,
                 dept_building={d.department: d.building for d in DepartmentBuilding.objects.all()},
                 teacher_caps=teacher_caps,
+                preference_profile=preference_profile,
             )
             # unresolved reasons are built inside the engine while the assignments are still active
         finally:
@@ -1159,6 +1166,12 @@ def generate_schedule_view(request):
         "phase_breakdown": {
             "minor": {"placed": phase_breakdown["minor"][0], "unresolved": phase_breakdown["minor"][1]},
             "major": {"placed": phase_breakdown["major"][0], "unresolved": phase_breakdown["major"][1]},
+        },
+        "generation_metrics": {
+            "preference_profile": preference_profile,
+            "elapsed_seconds": round(time.time() - t0, 3),
+            "placed_periods": len(assignments),
+            "unresolved_classes": len(conflict_report),
         },
         "workload_warnings": workload_warnings,
         # optional lunch gap: a warning (never an error) for each section / professor day this run could not keep a free hour in

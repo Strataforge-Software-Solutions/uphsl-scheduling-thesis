@@ -49,6 +49,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
   const [combos, setCombos] = useState([]);       // real [year_level, semester] pairs that exist for the program
   const [yearLevel, setYearLevel] = useState("");
   const [semester, setSemester] = useState("");
+  const [preferenceProfile, setPreferenceProfile] = useState("balanced");
   const [result, setResult] = useState(null);
   /* Fixed clashes leave the list (the pop-up reports each one it fixed). Nothing is changed automatically. */
   const dropClash = (idxs) => setResult((r) => {
@@ -226,6 +227,7 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
       });
       const res = await API.post("/engine/generate-schedule/", {
         program_id: programId, year_level: yearLevel, semester, merge_minors: mergeMinors, room_choices, time_windows, keep_edited: keepEdited, only_missing: onlyMissing === true, teacher_choices,
+        preference_profile: preferenceProfile,
       }, { timeout: 180000 });   // generation can take a while over a remote database
       setResult(res.data);
       notifyToast("Schedule generation finished.", uniqueClasses(res.data.conflicts).length ? "warning" : "success");
@@ -289,6 +291,16 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
         <button onClick={() => run(false)} disabled={running || !programId || !yearLevel || !semester || badRows.length > 0}
           style={{ color: "white" }} title={badRows.length ? `Fix the Start / End Time of ${badRows.join(", ")} first.` : undefined}>{running ? "Generating…" : "Generate schedule"}</button>
       </div>
+      {isRegistrar && (
+        <label style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "12px", fontSize: "13px", color: "#374151" }}>
+          Schedule preference
+          <CustomSelect value={preferenceProfile} onChange={(e) => setPreferenceProfile(e.target.value)} aria-label="Schedule preference profile">
+            <option value="balanced">Balanced — current placement priorities</option>
+            <option value="honor_preferences">Honor preferences — preferred rooms and faculty availability</option>
+            <option value="compact">Compact — fewer daily gaps and more even day loads</option>
+          </CustomSelect>
+        </label>
+      )}
       <p className="generate-control-hint" role="status" aria-live="polite">{running ? "Generating and checking the schedule…" : generateHint}</p>
       </section>
 
@@ -517,6 +529,11 @@ function GenerateSchedulePanel({ role, departments, initialProgramId = "", onGen
             return (
               <div style={{ background: ok ? "#ecfdf5" : "#fffbeb", border: `1px solid ${ok ? "#a7f3d0" : "#fde68a"}`, borderRadius: 6, padding: "10px 14px", fontSize: 14, maxWidth: 760, color: "#111827" }}>
                 <div><strong>{result.created_schedule_ids.length}</strong> class period{result.created_schedule_ids.length === 1 ? "" : "s"} saved as <strong>Draft</strong> (nothing is final until you approve it in the Schedules tab).</div>
+                {result.generation_metrics && (
+                  <div style={{ marginTop: 4, color: "#4b5563", fontSize: 12 }}>
+                    {({ balanced: "Balanced", honor_preferences: "Honor preferences", compact: "Compact" })[result.generation_metrics.preference_profile] || "Balanced"} profile · {result.generation_metrics.elapsed_seconds}s · {result.generation_metrics.placed_periods} periods placed · {result.generation_metrics.unresolved_classes} classes unresolved
+                  </div>
+                )}
                 {need > 0 && (
                   <div><strong>{need}</strong> class{need === 1 ? " was" : "es were"} skipped: {need === 1 ? "it" : "they"} could not be placed without breaking a rule.{" "}
                     <button type="button" onClick={() => setSkipped(uniqueClasses(result.conflicts))}

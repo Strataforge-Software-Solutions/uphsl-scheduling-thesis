@@ -570,7 +570,8 @@ def is_consistent(triple, section, subject, assigned_so_far):
 
 
 def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availability_rules, max_steps=50000,
-                       locked_assignments=None, time_budget_seconds=8, dept_building=None, teacher_caps=None):
+                       locked_assignments=None, time_budget_seconds=8, dept_building=None, teacher_caps=None,
+                       preference_profile="balanced"):
     """
     Returns (assignments, unresolved). On failure, returns the partial
     assignment plus a conflict report of variables that could not be placed.
@@ -737,6 +738,21 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
         # options -- but lectures before their own labs.
         return min(remaining, key=lambda v: (is_lab_companion(v), len(domains[v])))
 
+    def _section_gap_minutes(section, slot):
+        """Total internal idle time in this section's day after adding a candidate."""
+        total = 0
+        candidate_by_day = {}
+        for day, start, end in _slot_keys(slot):
+            candidate_by_day.setdefault(day, []).append((start, end))
+        for day, candidate_intervals in candidate_by_day.items():
+            intervals = [(b[1], b[2]) for a_ in ix_s.get(section.id, [])
+                         for b in _slot_keys(a_.timeslot) if b[0] == day]
+            intervals.extend(candidate_intervals)
+            intervals.sort()
+            for previous, current in zip(intervals, intervals[1:]):
+                total += max(0, current[0] - previous[1])
+        return total
+
     def backtrack(remaining):
         if not remaining:
             return True
@@ -813,6 +829,30 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
 
         def _value_key(t):
             k = _slot_key(t[2])
+            preferred_teacher_rank = 0 if t[0].id == preferred_teacher else 1
+            room_rank = _assign_rank_cached(t[1])
+            availability_rank = _av.outside_preferred(t[0].id, t[2])
+            no_gap_rank = _no_gap(t)
+            day_load = section_day_load.get((section.id, k[0]), 0) + (2 if k[0] == 5 else 0)
+            if preference_profile == "honor_preferences":
+                return (
+                    preferred_teacher_rank, room_rank, availability_rank,
+                    _lab_taken_by_lecture(t[1], subject), no_gap_rank, k[0] >= 6,
+                    (k[0] >= 3) if has_lab else False, day_load,
+                    _room_pref_cached(t[1]),
+                    1 if (t[1].room_type == "lab" and subject.lab_units == 0) else 0,
+                    teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id,
+                )
+            if preference_profile == "compact":
+                return (
+                    _section_gap_minutes(section, t[2]), day_load,
+                    preferred_teacher_rank, availability_rank, room_rank,
+                    _lab_taken_by_lecture(t[1], subject), no_gap_rank, k[0] >= 6,
+                    (k[0] >= 3) if has_lab else False, _room_pref_cached(t[1]),
+                    1 if (t[1].room_type == "lab" and subject.lab_units == 0) else 0,
+                    teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id,
+                )
+            # Balanced deliberately retains the original ordering for older callers and requests.
             return (
                 0 if t[0].id == preferred_teacher else 1,          # same teacher as this subject's other periods
                 _assign_rank_cached(t[1]),                         # the Dean's preferred / alternative rooms first
@@ -825,7 +865,7 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
                 (k[0] >= 3) if has_lab else False,                                         # Sunday last
                 # lightest day for this section; Saturday is a normal class day
                 # (college students attend) but weekdays fill a little first.
-                section_day_load.get((section.id, k[0]), 0) + (2 if k[0] == 5 else 0),
+                day_load,
                 _room_pref_cached(t[1]),  # minor->Main, major->dept building, capacity
                 1 if (t[1].room_type == "lab" and subject.lab_units == 0) else 0,  # keep labs free for lab subjects
                 teacher_load.get(t[0].id, 0),                      # least-loaded teacher
@@ -918,10 +958,19 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
                 pr = rp[t[1].id] = _room_preference(t[1], section, subject, dept_building)
             from rooms import rules as _rr
             from . import availability as _av
-            return (0 if t[0].id == pref_teacher else 1, _rr.assign_rank(t[1], section, subject),
-                    _lab_taken_by_lecture(t[1], subject), _av.outside_preferred(t[0].id, t[2]), k[0] >= 6,
-                    section_day_load.get((section.id, k[0]), 0) + (2 if k[0] == 5 else 0),
-                    pr, teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id)
+            teacher_rank = 0 if t[0].id == pref_teacher else 1
+            room_rank = _rr.assign_rank(t[1], section, subject)
+            availability_rank = _av.outside_preferred(t[0].id, t[2])
+            day_load = section_day_load.get((section.id, k[0]), 0) + (2 if k[0] == 5 else 0)
+            if preference_profile == "honor_preferences":
+                return (teacher_rank, room_rank, availability_rank, _lab_taken_by_lecture(t[1], subject),
+                        k[0] >= 6, day_load, pr, teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id)
+            if preference_profile == "compact":
+                return (_section_gap_minutes(section, t[2]), day_load, teacher_rank, availability_rank,
+                        room_rank, _lab_taken_by_lecture(t[1], subject), k[0] >= 6,
+                        pr, teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id)
+            return (teacher_rank, room_rank, _lab_taken_by_lecture(t[1], subject), availability_rank,
+                    k[0] >= 6, day_load, pr, teacher_load.get(t[0].id, 0), k[1], k[0], t[1].id)
 
         cands.sort(key=_rk)
         for n, triple in enumerate(cands):
@@ -931,6 +980,7 @@ def generate_schedule(subjects_by_section, teachers, rooms, timeslots, availabil
                 teacher, room, slot = triple
                 a = Assignment(subject, section, teacher, room, slot)
                 assigned.append(a)
+                _ix_add(a)
                 placed_blocks.append(a)
                 h = block_hours_of(slot)
                 teacher_load[teacher.id] = teacher_load.get(teacher.id, 0) + h
@@ -1164,7 +1214,8 @@ def _restore_domains(domains, pruned):
 
 
 def generate_schedule_two_phase(subjects_by_section, teachers, rooms, timeslots, availability_rules, max_steps=50000,
-                                 existing_assignments=None, dept_building=None, teacher_caps=None):
+                                 existing_assignments=None, dept_building=None, teacher_caps=None,
+                                 preference_profile="balanced"):
     """
     Dean Villanueva's interview: Gen Ed (minor) subjects are scheduled FIRST
     across the whole college, and major-subject schedules are then built
@@ -1209,11 +1260,13 @@ def generate_schedule_two_phase(subjects_by_section, teachers, rooms, timeslots,
     minor_assigned, minor_unresolved = generate_schedule(
         minors_by_section, teachers, rooms, timeslots, availability_rules, max_steps=max_steps,
         locked_assignments=existing_assignments, dept_building=dept_building, teacher_caps=teacher_caps,
+        preference_profile=preference_profile,
     )
 
     major_assigned, major_unresolved = generate_schedule(
         majors_by_section, teachers, rooms, timeslots, availability_rules, max_steps=max_steps,
         locked_assignments=existing_assignments + minor_assigned, dept_building=dept_building, teacher_caps=teacher_caps,
+        preference_profile=preference_profile,
     )
 
     phase_breakdown = {

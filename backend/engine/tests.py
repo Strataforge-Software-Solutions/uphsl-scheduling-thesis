@@ -128,6 +128,30 @@ class GenerationTests(Base):
             self.assertIn(r.status_code, (400, 403), (body, r.status_code))
             self.assertIn("detail", r.data)
 
+    def test_preference_profiles_return_comparable_metrics_without_conflicts(self):
+        metrics = {}
+        for profile in ("balanced", "honor_preferences", "compact"):
+            response = self.gen(preference_profile=profile)
+            self.assertEqual(response.status_code, 201, response.data)
+            run_metrics = response.data["generation_metrics"]
+            self.assertEqual(run_metrics["preference_profile"], profile)
+            self.assertGreaterEqual(run_metrics["elapsed_seconds"], 0)
+            self.assertEqual(run_metrics["placed_periods"], len(response.data["created_schedule_ids"]))
+            self.assertEqual(run_metrics["unresolved_classes"], len(response.data["conflicts"]))
+            self.assertEqual(response.data["clashes"]["total"], 0)
+            metrics[profile] = run_metrics
+        self.assertEqual(set(metrics), {"balanced", "honor_preferences", "compact"})
+
+    def test_generation_without_profile_defaults_to_balanced(self):
+        response = self.gen()
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["generation_metrics"]["preference_profile"], "balanced")
+
+    def test_unknown_preference_profile_is_rejected(self):
+        response = self.gen(preference_profile="fastest")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("preference_profile", response.data["detail"])
+
     def test_wrong_role_is_refused(self):
         r = self.gen(user=self.teachers[0].user)
         self.assertEqual(r.status_code, 403)
