@@ -5743,7 +5743,8 @@ html[data-theme="dark"] button.minor-comparison-entry:active {
 }
 .dean-timetable-time-column {
   display: grid;
-  grid-template-rows: repeat(var(--slot-count), 28px);
+  grid-template-rows: repeat(var(--slot-count), var(--row-height, 28px));
+  padding-top: var(--top-gap, 0px);
   position: sticky;
   left: 0;
   z-index: 3;
@@ -5760,7 +5761,7 @@ html[data-theme="dark"] button.minor-comparison-entry:active {
 }
 .dean-timetable-day {
   position: relative;
-  height: calc(var(--slot-count) * 28px);
+  height: calc(var(--slot-count) * var(--row-height, 28px) + var(--top-gap, 0px));
   background: var(--uphsl-card);
   border-right: 1px solid var(--uphsl-border);
 }
@@ -5768,8 +5769,8 @@ html[data-theme="dark"] button.minor-comparison-entry:active {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(var(--cell-index) * 28px);
-  height: 28px;
+  top: calc(var(--top-gap, 0px) + var(--cell-index) * var(--row-height, 28px));
+  height: var(--row-height, 28px);
   border-top: 1px solid var(--uphsl-border);
   z-index: 1;
 }

@@ -5,6 +5,8 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const START_MIN = 7 * 60;
 const END_MIN = 20 * 60;
 const STEP = 30;
+const ROW_HEIGHT = 28;
+const TOP_GAP = 10;
 const toMinutes = (value) => {
   const [h, m] = String(value || "0:0").slice(0, 5).split(":").map(Number);
   return h * 60 + m;
@@ -97,7 +99,7 @@ export default function DeanTimetablePlot({ schedules, programId, yearLevel, sem
   const handleDayDrop = (event, day) => {
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
-    const index = Math.max(0, Math.min(slotCount - 1, Math.floor((event.clientY - rect.top) / 28)));
+    const index = Math.max(0, Math.min(slotCount - 1, Math.floor((event.clientY - rect.top - TOP_GAP) / ROW_HEIGHT)));
     handleDrop(event, day, index);
   };
 
@@ -120,19 +122,19 @@ export default function DeanTimetablePlot({ schedules, programId, yearLevel, sem
     {error && <div className="dean-timetable-error" role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Dismiss">×</button></div>}
     {!semester ? <p className="dean-timetable-empty">Choose a semester above to view the weekly timetable.</p> : loading ? <p className="dean-timetable-empty">Loading timetable…</p> : (
       <div className="dean-timetable-scroll">
-        <div className="dean-timetable-grid" style={{ "--slot-count": slotCount }}>
+        <div className="dean-timetable-grid" style={{ "--slot-count": slotCount, "--row-height": `${ROW_HEIGHT}px`, "--top-gap": `${TOP_GAP}px` }}>
           <div className="dean-timetable-corner">Time</div>
           {DAYS.map((day) => <div key={day} className="dean-timetable-day-heading">{day}</div>)}
-          <div className="dean-timetable-time-column">{Array.from({ length: slotCount }, (_, i) => <div key={i} className="dean-timetable-time" style={{ gridRow: i + 2 }}>{i % 2 === 0 ? label(toTime(START_MIN + i * STEP)) : ""}</div>)}</div>
+          <div className="dean-timetable-time-column">{Array.from({ length: slotCount }, (_, i) => <div key={i} className="dean-timetable-time" style={{ gridRow: i + 1 }}>{i % 2 === 0 ? label(toTime(START_MIN + i * STEP)) : ""}</div>)}</div>
           {DAYS.map((day) => <div key={day} className={`dean-timetable-day ${dropTarget?.day === day ? "is-drop-target" : ""}`} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDropTarget(null); }}
-            onDragOver={(e) => { if (dragging?.editable) { e.preventDefault(); const rect = e.currentTarget.getBoundingClientRect(); setDropTarget({ day, index: Math.max(0, Math.min(slotCount - 1, Math.floor((e.clientY - rect.top) / 28))) }); } }} onDrop={(e) => handleDayDrop(e, day)}>
+            onDragOver={(e) => { if (dragging?.editable) { e.preventDefault(); const rect = e.currentTarget.getBoundingClientRect(); setDropTarget({ day, index: Math.max(0, Math.min(slotCount - 1, Math.floor((e.clientY - rect.top - TOP_GAP) / ROW_HEIGHT))) }); } }} onDrop={(e) => handleDayDrop(e, day)}>
             {Array.from({ length: slotCount }, (_, index) => <div key={index} className={`dean-timetable-cell ${dropTarget?.day === day && dropTarget?.index === index ? "is-target" : ""}`} style={{ "--cell-index": index }} />)}
             {perDay[day].map((item, idx) => {
               const start = toMinutes(item.start), end = toMinutes(item.end);
               const clippedStart = Math.max(start, START_MIN), clippedEnd = Math.min(end, END_MIN);
               if (clippedEnd <= clippedStart) return null;
-              const top = ((clippedStart - START_MIN) / STEP) * 28;
-              const height = Math.max(24, ((clippedEnd - clippedStart) / STEP) * 28 - 2);
+              const top = TOP_GAP + ((clippedStart - START_MIN) / STEP) * ROW_HEIGHT;
+              const height = ((clippedEnd - clippedStart) / STEP) * ROW_HEIGHT;
               const canDrag = !item.busy && item.editable;
               const laneWidth = 100 / item.laneCount;
               return <div key={`${item.id || "busy"}-${idx}`} className={`dean-timetable-block ${item.busy ? "is-busy" : ""} ${item.conflict ? "has-conflict" : ""} ${canDrag ? "is-movable" : ""}`}
