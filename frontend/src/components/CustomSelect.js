@@ -83,7 +83,7 @@ export default function CustomSelect({
       window.removeEventListener("resize", placeMenu);
       window.removeEventListener("scroll", placeMenu, true);
     };
-  }, [open, portalMenu, menuMaxHeight]);
+  }, [open, portalMenu, menuMaxHeight, menuMaxWidth]);
   useEffect(() => () => clearTimeout(typeaheadTimerRef.current), []);
 
   const openAt = (index = selectedIndex) => {
