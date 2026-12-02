@@ -1552,6 +1552,15 @@ class SharedMinorClassTests(Base):
         self.assertEqual({c["id"] for c in item["candidates"]}, {self.p2.id, self.p3.id, self.p4.id})
         self.assertEqual({"department", "year_level", "semester"} <= set(item["candidates"][0]), True)
 
+    def test_minor_candidates_still_require_the_same_code(self):
+        peer_subject = self.msubs[self.p2.id]
+        peer_subject.code = "GE-DIFFERENT"
+        peer_subject.save()
+        r = self.call(self.registrar, "options", {"program_id": self.prog.id, "year_level": "1st Year", "semester": "1st Sem"}, get=True)
+        self.assertEqual(r.status_code, 200, r.data)
+        item = next(s for s in r.data["subjects"] if s["code"] == "GE100")
+        self.assertNotIn(self.p2.id, {c["id"] for c in item["candidates"]})
+
 
 class SharedMajorAndRegistrarBatchTests(Base):
     @classmethod
@@ -1587,6 +1596,67 @@ class SharedMajorAndRegistrarBatchTests(Base):
         item = next(x for x in r.data["subjects"] if x["subject_id"] == self.subject.id)
         self.assertIn(self.peer.id, {x["id"] for x in item["candidates"]})
         self.assertEqual(r.data["subject_kind"], "major")
+
+    def test_dean_major_options_ignore_code_but_require_matching_title_and_units(self):
+        self.peer_subject.code = "IT100"
+        self.peer_subject.title = f"  {self.subject.title.lower()}  "
+        self.peer_subject.save()
+        wrong_units = Program.objects.create(name="BS CS Wrong Units", department=DEPT)
+        Section.objects.create(name="W1A", program=wrong_units, year_level="1st Year", semester="1st Sem", student_count=20)
+        Subject.objects.create(code="W1", title=self.subject.title, program=wrong_units, lec_units=self.subject.lec_units + 1,
+                               lab_units=0, year_level="1st Year", semester="1st Sem", classification="major")
+        wrong_title = Program.objects.create(name="BS CS Wrong Title", department=DEPT)
+        Section.objects.create(name="W2A", program=wrong_title, year_level="1st Year", semester="1st Sem", student_count=20)
+        Subject.objects.create(code="W2", title="Different course", program=wrong_title, lec_units=self.subject.lec_units,
+                               lab_units=0, year_level="1st Year", semester="1st Sem", classification="major")
+
+        r = self.call_shared(self.dean, "options", {"program_id": self.prog.id, "year_level": "1st Year", "semester": "1st Sem"}, method="get")
+        item = next(x for x in r.data["subjects"] if x["subject_id"] == self.subject.id)
+        candidates = {c["id"]: c for c in item["candidates"]}
+        self.assertEqual(set(candidates), {self.peer.id})
+        self.assertEqual(candidates[self.peer.id]["subject_code"], "IT100")
+
+    def test_explicit_major_group_shares_different_codes(self):
+        self.peer_subject.code = "IT100"
+        self.peer_subject.save()
+        validation = self.call_shared(self.dean, "validate", {"subject_id": self.subject.id, "program_ids": [self.peer.id]})
+        self.assertEqual(validation.status_code, 200, validation.data)
+        self.assertTrue(validation.data["ok"], validation.data)
+        saved = self.call_shared(self.dean, "save", {"subject_id": self.subject.id, "program_ids": [self.peer.id]})
+        self.assertEqual(saved.status_code, 200, saved.data)
+        options = self.call_shared(self.dean, "options", {"program_id": self.peer.id, "year_level": "1st Year", "semester": "1st Sem"}, method="get")
+        peer_item = next(x for x in options.data["subjects"] if x["subject_id"] == self.peer_subject.id)
+        self.assertEqual(peer_item["mode"], "shared")
+        generated = self.gen(self.dean)
+        self.assertEqual(generated.status_code, 201, generated.data)
+        shared = Schedule.objects.filter(section_id__in=[self.sec[0].id, self.peer_section.id],
+                                         subject__classification="major", subject__title__iexact=self.subject.title).exclude(merge_key="")
+        self.assertEqual(set(shared.values_list("section__program_id", flat=True)), {self.prog.id, self.peer.id})
+        self.assertEqual(shared.values("merge_key").distinct().count(), 1)
+
+    def test_major_exclusive_choice_uses_the_subject_identity_across_codes(self):
+        self.peer_subject.code = "IT100"
+        self.peer_subject.save()
+        saved = self.call_shared(self.dean, "save", {"subject_id": self.subject.id, "program_ids": [self.peer.id]})
+        self.assertEqual(saved.status_code, 200, saved.data)
+        exclusive = self.call_shared(self.dean, "exclusive", {"subject_id": self.peer_subject.id})
+        self.assertEqual(exclusive.status_code, 200, exclusive.data)
+        from engine.shared_classes import _subject_identity, share_rules
+        key = _subject_identity(self.subject)
+        self.assertEqual(share_rules("1st Year", "1st Sem", "major")[(self.peer.id, key)][0], "exclusive")
+        cleared = self.call_shared(self.dean, "clear", {"subject_id": self.peer_subject.id})
+        self.assertEqual(cleared.status_code, 200, cleared.data)
+        self.assertNotIn((self.peer.id, key), share_rules("1st Year", "1st Sem", "major"))
+
+    def test_automatic_major_generation_shares_different_codes(self):
+        self.peer_subject.code = "IT100"
+        self.peer_subject.save()
+        generated = self.gen(self.dean)
+        self.assertEqual(generated.status_code, 201, generated.data)
+        shared = Schedule.objects.filter(section_id__in=[self.sec[0].id, self.peer_section.id],
+                                         subject__classification="major", subject__title__iexact=self.subject.title).exclude(merge_key="")
+        self.assertEqual(set(shared.values_list("section__program_id", flat=True)), {self.prog.id, self.peer.id})
+        self.assertEqual(shared.values("merge_key").distinct().count(), 1)
 
     def test_generation_automatically_shares_matching_major_lectures_in_same_department(self):
         r = self.gen()

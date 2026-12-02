@@ -37,20 +37,23 @@ def join_minor_classes(subjects_by_section, school_year, rules=None, subject_kin
             if subject.classification != subject_kind or subject.lab_units > 0:
                 continue
             host_rows = (Schedule.objects
-                         .filter(subject__code=subject.code, subject__classification=subject_kind,
+                         .filter(subject__classification=subject_kind,
                                  # truly the same course: same units and title (FCL 1 at 3 units is not FCL 1 at 2 units)
                                  subject__lec_units=subject.lec_units, subject__lab_units=subject.lab_units,
-                                 subject__title__iexact=subject.title,
                                  section__year_level=section.year_level, section__semester=section.semester)
                          .exclude(section=section)
                          .exclude(section__program=section.program)
-                         .select_related("section", "section__program", "room", "teacher", "timeslot"))
+                         .select_related("subject", "section", "section__program", "room", "teacher", "timeslot"))
+            if subject_kind == "minor":
+                host_rows = host_rows.filter(subject__code=subject.code)
             if subject_kind == "major":
                 host_rows = host_rows.filter(section__program__department=section.program.department)
             groups = defaultdict(list)           # group id -> rows
             from .shared_classes import may_share
             for r in host_rows:
-                if rules and not may_share(rules, section.program_id, r.section.program_id, subject.code):
+                if subject_kind == "major" and " ".join(r.subject.title.lower().split()) != " ".join(subject.title.lower().split()):
+                    continue
+                if rules and not may_share(rules, section.program_id, r.section.program_id, subject):
                     continue                      # the Dean / Registrar chose exclusive, or a different group, for this subject
                 groups[r.merge_key or f"host-{r.section_id}"].append(r)
 

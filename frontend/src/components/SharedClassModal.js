@@ -3,9 +3,9 @@ import ModalPortal from "./ModalPortal";
 import API from "../services/api";
 import { notifyToast } from "../services/toast";
 
-/* Choose how one minor (Gen Ed) subject is held before generating: Automatic, exclusive to this program, or shared by 2 or 3 programs.
-   The choice is checked on the server (same code, title and units; same year level and semester; enough seats; a qualified teacher)
-   and is only used by the generator after it is confirmed. Sections, students and the curriculum are never changed. */
+/* Choose how one subject is held before generating: Automatic, exclusive to this program, or shared by 2 or 3 programs.
+   Minors match by code, title and units; majors match by title and units. Both require the same year and semester, enough seats and a qualified teacher.
+   Only confirmed choices are used by the generator. Sections, students and curriculum are never changed. */
 const NAVY = "#003366";
 const btn = (bg, fg = "#fff") => ({ background: bg, color: fg, border: bg === "#fff" ? `1px solid ${NAVY}` : "none", borderRadius: 6, padding: "7px 16px", fontSize: 13, cursor: "pointer" });
 
@@ -17,6 +17,7 @@ export function sharedLabel(item) {
 }
 
 export default function SharedClassModal({ item, program, onClose, onChanged }) {
+  const isMajor = item.subject_kind === "major";
   const [mode, setMode] = useState(item.mode === "auto" ? "auto" : item.mode);
   const initial = item.group ? item.group.programs.filter((p) => p.id !== program.id).map((p) => p.id) : [];
   const [chosen, setChosen] = useState(initial);
@@ -75,11 +76,13 @@ export default function SharedClassModal({ item, program, onClose, onChanged }) 
               ))}
               {mode === "shared" && (
                 <div style={{ margin: "6px 0 10px" }}>
-                  {!item.candidates.length && <p style={{ color: "#b91c1c" }}>No other program has this same subject (same code, title and units) in {program.year_level}, {program.semester}, so it cannot be shared.</p>}
+                  {!item.candidates.length && <p style={{ color: "#b91c1c" }}>{isMajor
+                    ? `No other program has a major with the same title and units in ${program.year_level}, ${program.semester}, so it cannot be shared.`
+                    : `No other program has this same subject (same code, title and units) in ${program.year_level}, ${program.semester}, so it cannot be shared.`}</p>}
                   {item.candidates.map((c) => (
                     <label key={c.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "6px 8px", borderBottom: "1px solid #f3f4f6", cursor: "pointer" }}>
                       <input type="checkbox" checked={chosen.includes(c.id)} disabled={!chosen.includes(c.id) && chosen.length >= 2} onChange={() => toggle(c.id)} />
-                      <span><strong>{c.name}</strong> — {c.department}<br /><span style={{ color: "#6b7280", fontSize: 13 }}>{c.year_level} · {c.semester} · {c.sections} section(s) · {c.students} students</span></span>
+                      <span><strong>{c.name}</strong> — {c.department}{c.subject_code && <><br /><span style={{ color: "#475569", fontSize: 13 }}>{c.subject_code}: {item.title} · {item.lec_units} lec / {item.lab_units} lab units</span></>}<br /><span style={{ color: "#6b7280", fontSize: 13 }}>{c.year_level} · {c.semester} · {c.sections} section(s) · {c.students} students</span></span>
                     </label>
                   ))}
                   {check && (

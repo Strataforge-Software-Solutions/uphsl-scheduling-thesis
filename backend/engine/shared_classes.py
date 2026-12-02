@@ -56,11 +56,49 @@ def _group_capacity(programs):
     return max([c for c in caps if c] or [0])
 
 
+def _subject_key(kind, code, lec, lab, title):
+    """Curriculum identity: minors keep their code; major codes may differ between programs."""
+    return (kind, code if kind == "minor" else "", lec, lab, _norm(title))
+
+
+def _subject_identity(subject):
+    return _subject_key(subject.classification, subject.code, subject.lec_units, subject.lab_units, subject.title)
+
+
+def _group_identity(group):
+    return _subject_key(group.subject_kind, group.code, group.lec_units, group.lab_units, group.title)
+
+
+def _group_matches_subject(group, subject):
+    return _group_identity(group) == _subject_identity(subject)
+
+
 def _subject_of(program, code, lec, lab, title, year, sem, kind="minor"):
-    for s in Subject.objects.filter(program=program, code=code, year_level=year, semester=sem, classification=kind):
-        if key_of(s) == (code, lec, lab, _norm(title)):
+    subjects = Subject.objects.filter(program=program, year_level=year, semester=sem, classification=kind)
+    if kind == "minor":
+        subjects = subjects.filter(code=code)
+    wanted = _subject_key(kind, code, lec, lab, title)
+    for s in subjects.order_by("code", "id"):
+        if _subject_identity(s) == wanted:
             return s
     return None
+
+
+def _groups_for_subject(subject, programs=None):
+    groups = SharedClassGroup.objects.filter(subject_kind=subject.classification, year_level=subject.year_level,
+                                               semester=subject.semester)
+    if programs is not None:
+        groups = groups.filter(programs__in=programs).distinct()
+    return [group for group in groups if _group_matches_subject(group, subject)]
+
+
+def _subject_codes(program, subject):
+    subjects = Subject.objects.filter(program=program, year_level=subject.year_level, semester=subject.semester,
+                                      classification=subject.classification)
+    if subject.classification == "minor":
+        subjects = subjects.filter(code=subject.code)
+    identity = _subject_identity(subject)
+    return [match.code for match in subjects.order_by("code", "id") if _subject_identity(match) == identity]
 
 
 def _sections(program, year, sem):
@@ -80,7 +118,7 @@ def program_card(program, year, sem):
 
 
 def options(user, program_id, year, sem, kind=None):
-    """Per minor lecture subject of the program: its current choice and the programs that could share it (compatible only)."""
+    """Per lecture subject: its current choice and programs with an equivalent curriculum requirement."""
     program = Program.objects.filter(pk=program_id).first()
     if program is None:
         raise SharedError("Program not found.", 404)
@@ -94,6 +132,7 @@ def options(user, program_id, year, sem, kind=None):
     excl = set(SharedClassExclusive.objects.filter(subject_kind=kind, program=program, year_level=year, semester=sem).values_list("code", flat=True))
     for sub in Subject.objects.filter(program=program, year_level=year, semester=sem, classification=kind).order_by("code"):
         item = {"subject_id": sub.id, "code": sub.code, "title": sub.title, "lec_units": sub.lec_units, "lab_units": sub.lab_units,
+                "subject_kind": kind,
                 "shareable": sub.lab_units == 0, "mode": "auto", "group": None, "candidates": []}
         if sub.lab_units:
             item["why_not"] = "A laboratory class is always held by its own program."
@@ -104,8 +143,10 @@ def options(user, program_id, year, sem, kind=None):
             for p in candidates.order_by("name"):
                 other = _subject_of(p, sub.code, sub.lec_units, sub.lab_units, sub.title, year, sem, kind)
                 if other is not None and _sections(p, year, sem):
-                    item["candidates"].append(program_card(p, year, sem))
-        g = next((x for x in groups if x.code == sub.code and key_of(sub) == (x.code, x.lec_units, x.lab_units, _norm(x.title))), None)
+                    candidate = program_card(p, year, sem)
+                    candidate["subject_code"] = other.code
+                    item["candidates"].append(candidate)
+        g = next((x for x in groups if _group_matches_subject(x, sub)), None)
         if g:
             item["mode"] = "shared"
             item["group"] = {"id": g.id, "confirmed": g.confirmed, "programs": [program_card(p, year, sem) for p in g.programs.order_by("name")]}
@@ -232,7 +273,8 @@ def validate(program_ids, code, lec, lab, title, year, sem, kind="minor"):
         card = program_card(p, year, sem)
         cards.append(card)
         if sub is None:
-            errors.append(f"{p.name} has no matching {kind} subject {code} - {title} ({lec} lec / {lab} lab units) in {year}, {sem}: its curriculum differs, so it cannot share this class.")
+            identity = ("same title and unit counts" if kind == "major" else f"code {code}, title and unit counts")
+            errors.append(f"{p.name} has no matching {kind} subject with {identity} for {title} ({lec} lec / {lab} lab units) in {year}, {sem}: its curriculum differs, so it cannot share this class.")
             continue
         subs[p.id] = sub
         if not card["sections"]:
@@ -304,9 +346,11 @@ def save_group(user, program_id, subject_id, other_program_ids):
         raise SharedError(" ".join(res["errors"]), 422)
     progs = list(Program.objects.filter(pk__in=ids))
     # a program belongs to ONE group per subject: older groups of these programs for the same subject are dissolved
-    for g in SharedClassGroup.objects.filter(subject_kind=kind, code=sub.code, year_level=sub.year_level, semester=sub.semester, programs__in=progs).distinct():
+    for g in _groups_for_subject(sub, progs):
         g.delete()
-    SharedClassExclusive.objects.filter(subject_kind=kind, program__in=progs, code=sub.code, year_level=sub.year_level, semester=sub.semester).delete()
+    for program in progs:
+        SharedClassExclusive.objects.filter(subject_kind=kind, program=program, code__in=_subject_codes(program, sub),
+                                            year_level=sub.year_level, semester=sub.semester).delete()
     mine = kind == "major" or getattr(user, "role", "") == "registrar"
     g = SharedClassGroup.objects.create(code=sub.code, title=sub.title, lec_units=sub.lec_units, lab_units=sub.lab_units,
                                         subject_kind=kind, year_level=sub.year_level, semester=sub.semester, created_by=user,
@@ -344,7 +388,7 @@ def set_exclusive(user, program_id, subject_id):
     kind = sub.classification
     if not _can_configure(user, kind, sub.program):
         raise SharedError("You do not have permission to change sharing for this subject.", 403)
-    for g in SharedClassGroup.objects.filter(subject_kind=kind, code=sub.code, year_level=sub.year_level, semester=sub.semester, programs=sub.program):
+    for g in _groups_for_subject(sub, [sub.program]):
         g.programs.remove(sub.program)
         if g.programs.count() < MIN_PROGRAMS:
             g.delete()
@@ -362,8 +406,9 @@ def clear_choice(user, program_id, subject_id):
     kind = sub.classification
     if not _can_configure(user, kind, sub.program):
         raise SharedError("You do not have permission to change sharing for this subject.", 403)
-    SharedClassExclusive.objects.filter(subject_kind=kind, program=sub.program, code=sub.code, year_level=sub.year_level, semester=sub.semester).delete()
-    for g in SharedClassGroup.objects.filter(subject_kind=kind, code=sub.code, year_level=sub.year_level, semester=sub.semester, programs=sub.program):
+    SharedClassExclusive.objects.filter(subject_kind=kind, program=sub.program, code__in=_subject_codes(sub.program, sub),
+                                        year_level=sub.year_level, semester=sub.semester).delete()
+    for g in _groups_for_subject(sub, [sub.program]):
         g.programs.remove(sub.program)
         if g.programs.count() < MIN_PROGRAMS:
             g.delete()
@@ -372,21 +417,32 @@ def clear_choice(user, program_id, subject_id):
 
 # ----------------------------------------------------------------------------- used by the generator
 def share_rules(year, sem, kind="minor"):
-    """{(program_id, code): ("exclusive", None) | ("group", frozenset(program ids))} for confirmed choices of this year level / semester."""
+    """Per-program choice keyed by code for minors and title/units identity for majors."""
     out = {}
     for e in SharedClassExclusive.objects.filter(subject_kind=kind, year_level=year, semester=sem):
-        out[(e.program_id, e.code)] = ("exclusive", None)
+        if kind == "major":
+            sub = Subject.objects.filter(program_id=e.program_id, code=e.code, year_level=year, semester=sem,
+                                         classification=kind).first()
+            key = _subject_identity(sub) if sub else _subject_key(kind, e.code, 0, 0, "")
+        else:
+            key = e.code
+        out[(e.program_id, key)] = ("exclusive", None)
     for g in SharedClassGroup.objects.filter(subject_kind=kind, year_level=year, semester=sem, confirmed=True).prefetch_related("programs"):
         ids = frozenset(p.id for p in g.programs.all())
         for pid in ids:
-            out[(pid, g.code)] = ("group", ids)
+            key = _group_identity(g) if kind == "major" else g.code
+            out[(pid, key)] = ("group", ids)
     return out
 
 
-def may_share(rules, prog_a, prog_b, code):
-    """May these two programs' sections of one minor subject be merged? The explicit choice of either side wins; no choice = automatic."""
+def may_share(rules, prog_a, prog_b, subject_or_code):
+    """The explicit choice of either side wins; no choice = automatic."""
+    if hasattr(subject_or_code, "classification"):
+        key = _subject_identity(subject_or_code) if subject_or_code.classification == "major" else subject_or_code.code
+    else:
+        key = subject_or_code
     for me, other in ((prog_a, prog_b), (prog_b, prog_a)):
-        r = rules.get((me, code))
+        r = rules.get((me, key))
         if r:
             if r[0] == "exclusive":
                 return False
@@ -397,7 +453,8 @@ def may_share(rules, prog_a, prog_b, code):
 
 def plan_members(host_section, subject, rules, claimed_sections=None):
     """Sections of the other programs of the host's confirmed group that should join the host's class. -> ([sections], total students)"""
-    r = rules.get((host_section.program_id, subject.code))
+    key = _subject_identity(subject)
+    r = rules.get((host_section.program_id, key if subject.classification == "major" else subject.code))
     if r and r[0] == "exclusive":
         return [], host_section.student_count
     if r and r[0] == "group":
@@ -409,7 +466,7 @@ def plan_members(host_section, subject, rules, claimed_sections=None):
         for p in candidates:
             if len(progs) >= MAX_PROGRAMS:
                 break
-            if not may_share(rules, host_section.program_id, p.id, subject.code):
+            if not may_share(rules, host_section.program_id, p.id, subject):
                 continue
             progs.append(p)
     else:
@@ -418,9 +475,9 @@ def plan_members(host_section, subject, rules, claimed_sections=None):
         return [], host_section.student_count
     cap = _group_capacity(progs)
     members, total = [], host_section.student_count
-    already = set(Schedule.objects.filter(subject__code=subject.code, subject__classification=subject.classification,
-                                          section__semester=host_section.semester,
-                                          section__year_level=host_section.year_level).values_list("section_id", flat=True))
+    scheduled = Schedule.objects.filter(subject__classification=subject.classification, section__semester=host_section.semester,
+                                        section__year_level=host_section.year_level).select_related("subject")
+    already = {row.section_id for row in scheduled if _subject_identity(row.subject) == _subject_identity(subject)}
     already.update(sid for sid, subject_id in (claimed_sections or set()) if subject_id == subject.id)
     others = [s for pid in [p.id for p in progs] if pid != host_section.program_id
               for s in Section.objects.filter(program_id=pid, year_level=host_section.year_level, semester=host_section.semester).select_related("program")
