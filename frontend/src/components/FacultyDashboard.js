@@ -71,6 +71,7 @@ import ReplacementModal, { prefetchReplacementData } from "./ReplacementModal";
 import ExamSchedulePanel from "./ExamSchedulePanel";
 import GenerateSchedulePanel from "./GenerateSchedulePanel";
 import WorkloadPanel from "./WorkloadPanel";
+import HigherEdSectionsPanel from "./HigherEdSectionsPanel";
 import OverloadBanner, {
   onWorkloadChanged,
   ResolverWindow,
@@ -807,7 +808,7 @@ function DeanView({
         </>
       )}
       {activeTab === "curriculum" && (
-        <CurriculumManager programId={programId} />
+        <CurriculumManager programId={programId} programs={programs} />
       )}
       {activeTab === "classlists" && (
         <DeanClassListsTab department={department} departments={departments} />
@@ -868,6 +869,7 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
   // and without this there's no way to tell which one you're looking at.
   const [yearLevel, setYearLevel] = useState("");
   const [semester, setSemester] = useState("");
+  const [sectionFilter, setSectionFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   // Search + status filter, matching the Registrar's schedule view.
   const [search, setSearch] = useState("");
@@ -934,7 +936,11 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
   React.useEffect(() => {
     setYearLevel("");
     setSemester("");
+    setSectionFilter("");
   }, [programId]);
+  React.useEffect(() => {
+    setSectionFilter("");
+  }, [yearLevel, semester]);
 
   const byProgram = programId
     ? schedules.filter((s) => String(s.program) === String(programId))
@@ -957,11 +963,17 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
   const semesterOptions = [...new Set(byProgram.map((s) => s.semester))]
     .filter((x) => /sem/i.test(x || ""))
     .sort();
+  const sectionOptions = [...new Map(byProgram
+    .filter((row) => (!yearLevel || row.year_level === yearLevel) && (!semester || row.semester === semester))
+    .filter((row) => row.section != null)
+    .map((row) => [String(row.section), row.section_name || String(row.section)]))]
+    .sort((a, b) => a[1].localeCompare(b[1]));
 
   const searchLower = search.trim().toLowerCase();
   const filtered = byProgram
     .filter((s) => !yearLevel || s.year_level === yearLevel)
     .filter((s) => !semester || s.semester === semester)
+    .filter((s) => !sectionFilter || String(s.section) === sectionFilter)
     .filter((s) => !statusFilter || s.status === statusFilter)
     .filter((s) => !typeFilter || s.subject_classification === typeFilter)
     .filter((s) => {
@@ -981,6 +993,7 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
     setStatusFilter("");
     setYearLevel("");
     setSemester("");
+    setSectionFilter("");
     setTypeFilter("");
   };
 
@@ -1187,6 +1200,7 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
             termChoices={printTerms(byProgram)}
             params={{
               program_id: programId,
+              section_id: sectionFilter,
               semester,
               status: statusFilter,
               classification: typeFilter,
@@ -1256,6 +1270,15 @@ function ScheduleManager({ programId, programName = "", departments = [] }) {
               {s}
             </option>
           ))}
+        </CustomSelect>
+        <CustomSelect
+          style={filterSelectStyle}
+          value={sectionFilter}
+          onChange={(e) => setSectionFilter(e.target.value)}
+          aria-label="Filter by section"
+        >
+          <option value="">All sections</option>
+          {sectionOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </CustomSelect>
         <CustomSelect
           style={filterSelectStyle}
@@ -2412,7 +2435,7 @@ function DeanClassListsTab({ department, departments = [department] }) {
   );
 }
 
-function CurriculumManager({ programId }) {
+function CurriculumManager({ programId, programs = [] }) {
   const confirmDialog = useConfirmDialog();
   const initialData = getCachedCurriculumData();
   const [subjects, setSubjects] = useState(() => initialData?.subjects || []);
@@ -2528,9 +2551,19 @@ function CurriculumManager({ programId }) {
     }
   };
 
-  if (loading) return <p>Loading curriculum…</p>;
+  if (loading) return (
+    <div className="schedule-loading-state" role="status" aria-live="polite">
+      <div className="schedule-loading-card">
+        <span className="schedule-loading-spinner" aria-hidden="true" />
+        <strong>Loading curriculum</strong>
+        <span>Fetching the latest curriculum information…</span>
+      </div>
+    </div>
+  );
 
   return (
+    <>
+    <HigherEdSectionsPanel programs={programs} programId={programId} />
     <table>
       <thead>
         <tr>
@@ -2604,6 +2637,7 @@ function CurriculumManager({ programId }) {
         ))}
       </tbody>
     </table>
+    </>
   );
 }
 

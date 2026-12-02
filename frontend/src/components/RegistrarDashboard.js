@@ -62,6 +62,7 @@ import ErrorBoundary from "./ErrorBoundary";
 import ConflictChecker from "./ConflictChecker";
 import { useConfirmDialog } from "./ConfirmDialog";
 import MinorSchedulesPanel from "./MinorSchedulesPanel";
+import HigherEdSectionsPanel from "./HigherEdSectionsPanel";
 import WorkloadPanel from "./WorkloadPanel";
 import "./DashboardTheme.css";
 import { OverrideBadge } from "./AssignAnywayDialog";
@@ -351,6 +352,7 @@ function SchedulesTab() {
   const [statusFilter, setStatusFilter] = useState("");
   const [yearLevel, setYearLevel] = useState("");
   const [semester, setSemester] = useState("");
+  const [sectionFilter, setSectionFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [schedulePage, setSchedulePage] = useState(1);
   const [schedulePageSize, setSchedulePageSize] = useState(25);
@@ -433,6 +435,14 @@ function SchedulesTab() {
       schedules.map((s) => s.semester).filter((x) => /sem/i.test(x || "")),
     ),
   ].sort();
+  const sectionOptions = [
+    ...new Map(schedules
+      .filter((row) => (!collegeFilter || row.department === collegeFilter)
+        && (!programFilter || String(row.program) === String(programFilter))
+        && (!yearLevel || row.year_level === yearLevel) && (!semester || row.semester === semester))
+      .filter((row) => row.section != null)
+      .map((row) => [String(row.section), `${row.program_name || row.department} · ${row.section_name || row.section}`]))
+  ].sort((a, b) => a[1].localeCompare(b[1]));
 
   const searchLower = search.trim().toLowerCase();
   const filtered = schedules.filter((s) => {
@@ -441,6 +451,7 @@ function SchedulesTab() {
       return false;
     if (yearLevel && s.year_level !== yearLevel) return false;
     if (semester && s.semester !== semester) return false;
+    if (sectionFilter && String(s.section) !== sectionFilter) return false;
     if (statusFilter && s.status !== statusFilter) return false;
     if (typeFilter && s.subject_classification !== typeFilter) return false;
     if (searchLower) {
@@ -468,9 +479,11 @@ function SchedulesTab() {
     statusFilter,
     yearLevel,
     semester,
+    sectionFilter,
     typeFilter,
     schedulePageSize,
   ]);
+  useEffect(() => setSectionFilter(""), [collegeFilter, programFilter, yearLevel, semester]);
   useEffect(() => {
     if (schedulePage > schedulePageCount) setSchedulePage(schedulePageCount);
   }, [schedulePage, schedulePageCount]);
@@ -482,6 +495,7 @@ function SchedulesTab() {
     setStatusFilter("");
     setYearLevel("");
     setSemester("");
+    setSectionFilter("");
     setTypeFilter("");
   };
 
@@ -497,6 +511,7 @@ function SchedulesTab() {
     programFilter,
     yearLevel,
     semester,
+    sectionFilter,
     typeFilter,
   ].filter(Boolean).length;
   const hasAnyFilter = Boolean(
@@ -641,7 +656,15 @@ function SchedulesTab() {
     saveEdit(editingGroup, false, next);
   };
 
-  if (loading) return <p>Loading schedules…</p>;
+  if (loading) return (
+    <div className="schedule-loading-state" role="status" aria-live="polite">
+      <div className="schedule-loading-card">
+        <span className="schedule-loading-spinner" aria-hidden="true" />
+        <strong>Loading schedules</strong>
+        <span>Fetching the latest schedule information…</span>
+      </div>
+    </div>
+  );
   if (error) return <p style={{ color: "red" }}>{error}</p>;
 
   const filterInputStyle = {
@@ -681,6 +704,7 @@ function SchedulesTab() {
               params={{
                 department: collegeFilter,
                 program_id: programFilter,
+                section_id: sectionFilter,
                 semester,
                 status: statusFilter,
                 classification: typeFilter,
@@ -824,6 +848,15 @@ function SchedulesTab() {
                   {s}
                 </option>
               ))}
+            </CustomSelect>
+            <CustomSelect
+              aria-label="Filter by section"
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              style={filterInputStyle}
+            >
+              <option value="">All sections</option>
+              {sectionOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </CustomSelect>
             <CustomSelect
               aria-label="Filter by subject type"
@@ -1466,7 +1499,15 @@ function CurriculumTab({ programs, programId, defaultProgram }) {
     }
   };
 
-  if (loading) return <p>Loading curriculum…</p>;
+  if (loading) return (
+    <div className="schedule-loading-state" role="status" aria-live="polite">
+      <div className="schedule-loading-card">
+        <span className="schedule-loading-spinner" aria-hidden="true" />
+        <strong>Loading curriculum</strong>
+        <span>Fetching the latest curriculum information…</span>
+      </div>
+    </div>
+  );
 
   return (
     <div className="curriculum-dashboard">
@@ -1492,14 +1533,17 @@ function CurriculumTab({ programs, programId, defaultProgram }) {
             <div>
               <strong>{filtered.length}</strong>
               <span>Subjects in this program</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H20v17H7.75A2.75 2.75 0 0 0 5 21.75zM5 4.75v17M9 6h7M9 10h7" /></svg>
             </div>
             <div>
               <strong>{academicFields.length}</strong>
               <span>Academic fields</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3.5 7.25 12 11.5l8.5-4.25L12 3ZM5 11l7 3.5 7-3.5M5 15l7 3.5 7-3.5" /></svg>
             </div>
             <div>
               <strong>{programs.length}</strong>
               <span>Programs available</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>
             </div>
           </div>
           <div className="curriculum-field-create">
@@ -1531,32 +1575,34 @@ function CurriculumTab({ programs, programId, defaultProgram }) {
               </svg>
             </span>
             <div>
-              <h3>How to use this tab (Simplified)</h3>
+              <h3>How to use this tab</h3>
             </div>
           </div>
           <div className="coverage-steps">
             <div>
               <b>1</b>
-              <span>Choose a college and program above.</span>
+              <span>Choose a college and program, then create its sections.</span>
             </div>
             <i>›</i>
             <div>
               <b>2</b>
               <span>
-                Review subjects and use pagination to browse the list.
+                Add the subjects and check enrollment counts for each section.
               </span>
             </div>
             <i>›</i>
             <div>
               <b>3</b>
               <span>
-                Add or update subjects and fields, then regenerate affected
-                schedules.
+                Generate schedules for the sections, then review them in
+                Schedules.
               </span>
             </div>
           </div>
         </section>
       </div>
+
+      <HigherEdSectionsPanel programs={programs} programId={programId} />
 
       <section className="coverage-panel curriculum-subject-panel">
         <div className="coverage-panel-heading curriculum-section-heading">
@@ -2742,7 +2788,7 @@ function CoverageTab() {
                 <CoverageIcon type="info" />
               </span>
               <div>
-                <h3>How to use this tab (Simplified)</h3>
+                <h3>How to use this tab</h3>
               </div>
             </div>
             <div className="coverage-steps">
